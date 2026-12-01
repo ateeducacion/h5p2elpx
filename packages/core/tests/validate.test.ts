@@ -175,9 +175,9 @@ describe("validateElpx", () => {
       );
       expect(r.ok).toBe(false);
       expect(messages(r, "error")).toEqual([
-        "Duplicate id: page p1",
-        "Duplicate id: iDevice i1",
-        "Duplicate id: iDevice b3"
+        "Duplicate id: page p1 is already the id of a page",
+        "Duplicate id: iDevice i1 is already the id of an iDevice",
+        "Duplicate id: iDevice b3 is already the id of a block"
       ]);
     });
 
@@ -187,12 +187,63 @@ describe("validateElpx", () => {
       expect(messages(r, "error")).toEqual(["Unsafe entry path: ../../evil.txt"]);
     });
 
+    it.each([
+      ["absolute", "/etc/passwd"],
+      ["backslash", "..\\evil.txt"],
+      ["drive letter", "C:/evil.txt"],
+      ["mid-path", "content/../../evil.txt"]
+    ])("reports an unsafe %s entry name", async (_, name) => {
+      expect(messages(await validate(contentXml(sound), { [name]: "x" }), "error")).toEqual([
+        `Unsafe entry path: ${name}`
+      ]);
+    });
+
+    it("reports an unsafe entry even when a later entry has the same resolved name", async () => {
+      const r = await validate(contentXml(sound), { "../../evil.txt": "x", "evil.txt": "y" });
+      expect(messages(r, "error")).toEqual(["Unsafe entry path: ../../evil.txt"]);
+    });
+
+    it("reports an unsafe directory entry", async () => {
+      const z = new JSZip();
+      z.file("content.xml", contentXml(sound));
+      z.folder("../../outside");
+      const r = await validateElpx(new Uint8Array(await z.generateAsync({ type: "uint8array" })));
+      expect(messages(r, "error")).toEqual(["Unsafe entry path: ../../outside/"]);
+    });
+
+    it("reports an unsafe entry in a package without content.xml", async () => {
+      const z = new JSZip();
+      z.file("../../evil.txt", "x");
+      const r = await validateElpx(new Uint8Array(await z.generateAsync({ type: "uint8array" })));
+      expect(messages(r, "error")).toEqual([
+        "Unsafe entry path: ../../evil.txt",
+        "Missing content.xml"
+      ]);
+    });
+
+    it("keeps ids as written: 01 and 1 are different, 0 is an id", async () => {
+      const r = await validate(
+        contentXml([
+          { id: "0", block: "01", idevice: "1" },
+          { id: "1.0", block: "0x10", idevice: "16" }
+        ])
+      );
+      expect([r.ok, messages(r, "error")]).toEqual([true, []]);
+    });
+
     it("warns about jsonProperties that is not JSON, without failing the project", async () => {
       const r = await validate(
         contentXml([{ id: "p1", block: "b1", idevice: "i1", json: '{"a":"cut' }])
       );
       expect(r.ok).toBe(true);
       expect(messages(r, "warning")).toContain("iDevice i1: jsonProperties is not valid JSON");
+      // Without an id, the iDevice is named by its position.
+      const anonymous = await validate(
+        contentXml([{ id: "p1", block: "b1", idevice: "", json: '{"a":"cut' }])
+      );
+      expect(messages(anonymous, "warning")).toContain(
+        "iDevice #1: jsonProperties is not valid JSON"
+      );
     });
   });
 

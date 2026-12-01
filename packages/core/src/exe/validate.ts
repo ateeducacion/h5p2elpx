@@ -1,5 +1,6 @@
 import JSZip from "jszip";
-import { XMLParser, XMLValidator } from "fast-xml-parser";
+import { XMLParser } from "fast-xml-parser";
+import { SyntaxValidator } from "fast-xml-validator";
 
 export type ValidationIssue = { level: "error" | "warning"; message: string };
 export type ValidationResult = {
@@ -11,6 +12,37 @@ export type ValidationResult = {
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 const CONTEXT = "{{context_path}}/";
+
+/**
+ * Entry names exactly as stored in the ZIP's central directory. JSZip resolves "../" away from the
+ * names it exposes and keeps only one entry per resolved name, so an unsafe entry followed by a safe
+ * one with the same resolved name would be invisible through it.
+ * ponytail: classic central directory only; a ZIP64 archive yields no names (add ZIP64 if needed).
+ */
+function storedEntryNames(data: Uint8Array): string[] {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  let end = -1;
+  for (let i = data.length - 22; i >= Math.max(0, data.length - 22 - 0xffff); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      end = i;
+      break;
+    }
+  }
+  if (end < 0) return [];
+  const names: string[] = [];
+  const utf8 = new TextDecoder();
+  let p = view.getUint32(end + 16, true);
+  for (let n = view.getUint16(end + 10, true); n > 0 && p + 46 <= data.length; n--) {
+    if (view.getUint32(p, true) !== 0x02014b50) break;
+    const nameLength = view.getUint16(p + 28, true);
+    names.push(utf8.decode(data.subarray(p + 46, p + 46 + nameLength)));
+    p += 46 + nameLength + view.getUint16(p + 30, true) + view.getUint16(p + 32, true);
+  }
+  return names;
+}
+
+/** An id element that is absent or empty; "0" is an id. */
+const noId = (id: unknown): boolean => id === undefined || id === null || String(id) === "";
 
 /** An entry that would be written outside the folder it is extracted to: absolute, or climbing with "..". */
 const UNSAFE_PATH = /^([/\\]|[a-z]:)|(^|[/\\])\.\.([/\\]|$)/i;
@@ -106,6 +138,14 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
     };
   }
 
+  // A folder whose contents are already reported adds nothing (zippers store the parents too).
+  const unsafe = storedEntryNames(data).filter((name) => UNSAFE_PATH.test(name));
+  for (const name of unsafe) {
+    if (!(name.endsWith("/") && unsafe.some((other) => other !== name && other.startsWith(name)))) {
+      issues.push({ level: "error", message: `Unsafe entry path: ${name}` });
+    }
+  }
+
   const contentXml = zip.file("content.xml");
   if (!contentXml) {
     issues.push({ level: "error", message: "Missing content.xml" });
@@ -128,21 +168,18 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
     }
   }
 
-  // Entry names are read as stored: JSZip already resolves "../" away from `name`.
-  zip.forEach((path, file) => {
-    const stored = (file as { unsafeOriginalName?: string }).unsafeOriginalName ?? path;
-    if (!file.dir && UNSAFE_PATH.test(stored)) {
-      issues.push({ level: "error", message: `Unsafe entry path: ${stored}` });
-    }
-  });
-
   const xml = await contentXml.async("string");
   // XMLParser recovers what it can from a damaged document; eXeLearning refuses to open one.
-  const wellFormed = XMLValidator.validate(xml);
-  if (wellFormed !== true) {
+  // fast-xml-validator is what fast-xml-parser 5 points to now that its own XMLValidator is deprecated.
+  try {
+    SyntaxValidator.validate(xml);
+  } catch (err) {
+    // The thrown ValidationError carries the line; the class itself is not exported at runtime.
+    const line = (err as { line?: unknown }).line;
+    const where = typeof line === "number" ? ` (line ${line})` : "";
     issues.push({
       level: "error",
-      message: `content.xml is not well-formed: ${wellFormed.err.msg} (line ${wellFormed.err.line})`
+      message: `content.xml is not well-formed: ${(err as Error).message}${where}`
     });
     return { ok: false, issues, stats };
   }
@@ -150,7 +187,9 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
   try {
     const parser = new XMLParser({
       ignoreAttributes: false,
-      attributeNamePrefix: "@_"
+      attributeNamePrefix: "@_",
+      // Ids stay as written: "01" and "1" are different ids, and "0" is one.
+      parseTagValue: false
     });
     parsed = parser.parse(xml);
   } catch (err) {
@@ -175,16 +214,22 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
 
   const referencedPaths: string[] = [];
   const pageIds = new Set<string>();
-  const seenIds = new Set<string>();
+  const seenIds = new Map<string, string>();
   /** Pages, blocks and iDevices share one id space: links and navigation go by id. */
   const claimId = (kind: string, id: unknown): void => {
-    const key = String(id ?? "");
-    if (key === "") return;
-    if (seenIds.has(key)) issues.push({ level: "error", message: `Duplicate id: ${kind} ${key}` });
-    seenIds.add(key);
+    if (noId(id)) return;
+    const key = String(id);
+    const first = seenIds.get(key);
+    if (first) {
+      const article = /^[aeiou]/i.test(first) ? "an" : "a";
+      issues.push({
+        level: "error",
+        message: `Duplicate id: ${kind} ${key} is already the id of ${article} ${first}`
+      });
+    } else seenIds.set(key, kind);
   };
   for (const page of navStructures) {
-    if (!page.odePageId) {
+    if (noId(page.odePageId)) {
       issues.push({ level: "error", message: "Page missing odePageId" });
       continue;
     }
@@ -192,7 +237,7 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
     claimId("page", page.odePageId);
     const pagStructures = toArray(page?.odePagStructures?.odePagStructure);
     for (const block of pagStructures) {
-      if (!block.odeBlockId) {
+      if (noId(block.odeBlockId)) {
         issues.push({ level: "error", message: "Block missing odeBlockId" });
       }
       claimId("block", block.odeBlockId);
@@ -235,7 +280,7 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
             // eXeLearning keeps it verbatim, so the project opens with a damaged iDevice.
             issues.push({
               level: "warning",
-              message: `iDevice ${comp.odeIdeviceId}: jsonProperties is not valid JSON`
+              message: `iDevice ${noId(comp.odeIdeviceId) ? `#${stats.iDevices}` : comp.odeIdeviceId}: jsonProperties is not valid JSON`
             });
           }
         }
