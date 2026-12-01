@@ -24,7 +24,7 @@ export function planAdcAssets(pkg: AdcPackage): AdcAssetPlan {
     const inner = stripResourcesPrefix(asset.path);
     const finalRel = allocate(taken, inner);
     const outPath = `content/resources/${finalRel}`;
-    const url = `{{context_path}}/${finalRel}`;
+    const url = `{{context_path}}/content/resources/${finalRel}`; // the long form eXeLearning 4 writes
 
     // Register every URL form we may encounter in component data:
     // - "resources/<inner>" (the form the JSON serialiser emits)

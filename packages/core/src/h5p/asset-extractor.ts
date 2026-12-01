@@ -56,7 +56,8 @@ export class AssetCollector {
     const finalRel = this.allocate(flat);
     const entry: AssetPlanEntry = {
       outPath: `content/resources/${finalRel}`,
-      url: `{{context_path}}/${finalRel}`,
+      // The long form eXeLearning 4 writes; it rewrites the short {{context_path}}/<file> to it on save.
+      url: `{{context_path}}/content/resources/${finalRel}`,
       data: asset.data,
       mimeType: asset.mimeType ?? guessMime(asset.filename)
     };

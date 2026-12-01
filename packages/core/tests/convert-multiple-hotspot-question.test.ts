@@ -109,7 +109,7 @@ describe("convert H5P.MultipleHotspotQuestion", () => {
 
     expect(result.report.activities[0]!.mappedTo).toContain("map");
     expect(zip.file("content/resources/worksheet.png")).not.toBeNull();
-    expect(game.url).toBe("{{context_path}}/worksheet.png");
+    expect(game.url).toBe("{{context_path}}/content/resources/worksheet.png");
     expect(game.altImage).toBe("Find the o sounds");
     expect(game.instructions).toBe("Click every drawing containing the o sound");
     expect(game.points).toHaveLength(1);

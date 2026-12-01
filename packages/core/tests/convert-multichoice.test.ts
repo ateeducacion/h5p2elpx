@@ -103,7 +103,9 @@ describe("question adapters preserve `content.media.type` intro images", () => {
     const form = flat.find((i) => i.typeName === "form")!;
     const props = form.jsonProperties as any;
     expect(typeof props.eXeFormInstructions).toBe("string");
-    expect(props.eXeFormInstructions).toContain('<img src="{{context_path}}/cat.png"');
+    expect(props.eXeFormInstructions).toContain(
+      '<img src="{{context_path}}/content/resources/cat.png"'
+    );
     expect(props.eXeFormInstructions).toContain('alt="where is the cat"');
     // The asset was flattened into content/resources/<filename>.
     const res = result.project.resources.find((r) => r.path === "content/resources/cat.png");
@@ -147,7 +149,7 @@ describe("question adapters preserve `content.media.type` intro images", () => {
     const form = flat.find((i) => i.typeName === "form")!;
     const props = form.jsonProperties as any;
     const baseText = props.questionsData[0].baseText as string;
-    expect(baseText).toContain('<img src="{{context_path}}/colors.png"');
+    expect(baseText).toContain('<img src="{{context_path}}/content/resources/colors.png"');
     expect(baseText).toContain("What colour is this?");
     const res = result.project.resources.find((r) => r.path === "content/resources/colors.png");
     expect(res).toBeDefined();
@@ -168,7 +170,7 @@ describe("question adapters preserve `content.media.type` intro images", () => {
     const tof = flat.find((i) => i.typeName === "trueorfalse")!;
     const props = tof.jsonProperties as any;
     const q = props.questionsGame[0].question as string;
-    expect(q).toContain('<img src="{{context_path}}/sky.png"');
+    expect(q).toContain('<img src="{{context_path}}/content/resources/sky.png"');
     const res = result.project.resources.find((r) => r.path === "content/resources/sky.png");
     expect(res).toBeDefined();
   });

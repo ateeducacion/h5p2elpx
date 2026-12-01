@@ -184,7 +184,7 @@ packages/core/src/adc/
   decompress-ntxcaf.ts   ── fallback: extract `var ntxCafCompressed`
                             from index.html (zlib + base64, no encryption)
   entities.ts            ── decodes &#xBF;/&#233; etc. fast-xml-parser misses
-  asset-plan.ts          ── maps resources/<rel> → {{context_path}}/<rel>
+  asset-plan.ts          ── maps resources/<rel> → {{context_path}}/content/resources/<rel>
   types.ts               ── AdcPackage / AdcComponent / AdcFlavor
 
 packages/core/src/normalize/normalize-adc.ts
@@ -344,7 +344,7 @@ ADC components reference assets as `resources/imagenes/foo.png`. The
 asset planner (`adc/asset-plan.ts`) builds three lookup keys per asset
 (`resources/<rel>`, `/resources/<rel>`, bare `<rel>`, lowercased
 variant) so any of those forms in source HTML maps to
-`{{context_path}}/<rel>` at convert time. `rewriteUrls`
+`{{context_path}}/content/resources/<rel>` at convert time. `rewriteUrls`
 (`utils/html.ts`) handles both `src="…"` / `href="…"` and CSS
 `url(…)` in inline `style` attributes, so background images on the
 cover survive the round trip. Question prompts go through the same
@@ -386,10 +386,18 @@ If a new ADC bundle surfaces an unmapped component, the workflow is:
 3. **`<htmlView>` and `<jsonProperties>` always CDATA-wrapped**
    (unconditional) via `wrapCdata()` from `packages/core/src/exe/cdata.ts`.
    `]]>` is split as `]]]]><![CDATA[>`.
-4. **Asset URLs in `content.xml` use `{{context_path}}/<filename>`**, not
-   relative paths or `asset://`. The importer
-   (`ElpxImporter.convertContextPathToAssetRefs`) rewrites the token to
-   `asset://<uuid>` on load. See `packages/core/src/h5p/asset-extractor.ts`.
+4. **Asset URLs in `content.xml` use `{{context_path}}/content/resources/<filename>`**,
+   the long form eXeLearning 4 writes (it rewrites the short
+   `{{context_path}}/<filename>` to it on save), not relative paths or
+   `asset://`. The importer (`ElpxImporter.convertContextPathToAssetRefs`)
+   rewrites the token to `asset://<uuid>` on load. See
+   `packages/core/src/h5p/asset-extractor.ts`.
+   The rest of `content.xml` is also written as eXeLearning 4.0.6 saves it
+   (default metadata and page/block/iDevice properties, empty
+   `jsonProperties` for games whose data is in `htmlView`), so opening and
+   saving a converted project changes nothing:
+   `EXELEARNING_DIR=/path/to/exelearning bun test packages/core/tests/upstream.test.ts`
+   checks it against a real eXeLearning checkout.
 5. **Asset paths are flat at `content/resources/<filename>`.** Drop
    H5P's `images/`, `audios/`, `videos/`, `files/` prefixes. Collisions
    suffixed (`photo.jpg`, `photo-2.jpg`).

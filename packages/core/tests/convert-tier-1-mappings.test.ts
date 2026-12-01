@@ -67,7 +67,7 @@ describe("convert H5P.GuessTheAnswer", () => {
     const flat = result.project.pages.flatMap((p) => p.blocks.flatMap((b) => b.iDevices));
     const fc = flat.find((i) => i.typeName === "flipcards")!;
     const data = decodeFlipcards(fc);
-    expect(data.cardsGame[0].url).toBe("{{context_path}}/animal.png");
+    expect(data.cardsGame[0].url).toBe("{{context_path}}/content/resources/animal.png");
     expect(
       result.project.resources.find((r) => r.path === "content/resources/animal.png")
     ).toBeDefined();
@@ -112,7 +112,7 @@ describe("convert H5P.MemoryGame", () => {
     const fc = flat.find((i) => i.typeName === "flipcards")!;
     const data = decodeFlipcards(fc);
     expect(data.type).toBe(3);
-    expect(data.cardsGame[0].url).toBe("{{context_path}}/berry.jpg");
+    expect(data.cardsGame[0].url).toBe("{{context_path}}/content/resources/berry.jpg");
   });
 });
 
@@ -198,8 +198,14 @@ describe("convert H5P.MultiMediaChoice", () => {
       .flatMap((p) => p.blocks.flatMap((b) => b.iDevices as AnyIdevice[]))
       .find((i) => i.typeName === "form")!;
     const q = form.jsonProperties.questionsData[0];
-    expect(q.answers[0]).toEqual([true, '<img src="{{context_path}}/cat.png" alt="cat" />']);
-    expect(q.answers[1]).toEqual([false, '<img src="{{context_path}}/dog.png" alt="dog" />']);
+    expect(q.answers[0]).toEqual([
+      true,
+      '<img src="{{context_path}}/content/resources/cat.png" alt="cat" />'
+    ]);
+    expect(q.answers[1]).toEqual([
+      false,
+      '<img src="{{context_path}}/content/resources/dog.png" alt="dog" />'
+    ]);
   });
 });
 

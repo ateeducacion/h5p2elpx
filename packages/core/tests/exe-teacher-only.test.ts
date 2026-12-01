@@ -89,7 +89,7 @@ describe("buildContentXml — teacherOnly serialization", () => {
     );
   });
 
-  it("emits component-level teacherOnly only when the iDevice carries the flag", () => {
+  it("emits component-level teacherOnly as eXeLearning saves it: true or false", () => {
     const teacherIdev = xml.match(
       /<odeIdeviceId>idev-3<\/odeIdeviceId>[\s\S]*?<\/odeComponentsProperties>/
     );
@@ -100,6 +100,6 @@ describe("buildContentXml — teacherOnly serialization", () => {
       /<odeIdeviceId>idev-1<\/odeIdeviceId>[\s\S]*?<\/odeComponentsProperties>/
     );
     expect(ordinaryIdev).not.toBeNull();
-    expect(ordinaryIdev![0]).not.toMatch(/<key>teacherOnly<\/key>/);
+    expect(ordinaryIdev![0]).toMatch(/<key>teacherOnly<\/key>\s*<value>false<\/value>/);
   });
 });
