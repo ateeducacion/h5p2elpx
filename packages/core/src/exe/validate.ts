@@ -1,5 +1,5 @@
 import JSZip from "jszip";
-import { XMLParser } from "fast-xml-parser";
+import { XMLParser, XMLValidator } from "fast-xml-parser";
 
 export type ValidationIssue = { level: "error" | "warning"; message: string };
 export type ValidationResult = {
@@ -11,6 +11,9 @@ export type ValidationResult = {
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 const CONTEXT = "{{context_path}}/";
+
+/** An entry that would be written outside the folder it is extracted to: absolute, or climbing with "..". */
+const UNSAFE_PATH = /^([/\\]|[a-z]:)|(^|[/\\])\.\.([/\\]|$)/i;
 
 /** Text of an HTML attribute value or text node: the entities a browser or an editor writes, decoded. */
 function decodeEntities(text: string): string {
@@ -125,7 +128,24 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
     }
   }
 
+  // Entry names are read as stored: JSZip already resolves "../" away from `name`.
+  zip.forEach((path, file) => {
+    const stored = (file as { unsafeOriginalName?: string }).unsafeOriginalName ?? path;
+    if (!file.dir && UNSAFE_PATH.test(stored)) {
+      issues.push({ level: "error", message: `Unsafe entry path: ${stored}` });
+    }
+  });
+
   const xml = await contentXml.async("string");
+  // XMLParser recovers what it can from a damaged document; eXeLearning refuses to open one.
+  const wellFormed = XMLValidator.validate(xml);
+  if (wellFormed !== true) {
+    issues.push({
+      level: "error",
+      message: `content.xml is not well-formed: ${wellFormed.err.msg} (line ${wellFormed.err.line})`
+    });
+    return { ok: false, issues, stats };
+  }
   let parsed: any;
   try {
     const parser = new XMLParser({
@@ -155,17 +175,27 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
 
   const referencedPaths: string[] = [];
   const pageIds = new Set<string>();
+  const seenIds = new Set<string>();
+  /** Pages, blocks and iDevices share one id space: links and navigation go by id. */
+  const claimId = (kind: string, id: unknown): void => {
+    const key = String(id ?? "");
+    if (key === "") return;
+    if (seenIds.has(key)) issues.push({ level: "error", message: `Duplicate id: ${kind} ${key}` });
+    seenIds.add(key);
+  };
   for (const page of navStructures) {
     if (!page.odePageId) {
       issues.push({ level: "error", message: "Page missing odePageId" });
       continue;
     }
     pageIds.add(String(page.odePageId));
+    claimId("page", page.odePageId);
     const pagStructures = toArray(page?.odePagStructures?.odePagStructure);
     for (const block of pagStructures) {
       if (!block.odeBlockId) {
         issues.push({ level: "error", message: "Block missing odeBlockId" });
       }
+      claimId("block", block.odeBlockId);
       if (String(block.odePageId) !== String(page.odePageId)) {
         issues.push({
           level: "error",
@@ -195,8 +225,20 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
         if (comp.odeComponentsOrder === undefined) {
           issues.push({ level: "error", message: "iDevice missing odeComponentsOrder" });
         }
+        claimId("iDevice", comp.odeIdeviceId);
         const html = typeof comp.htmlView === "string" ? comp.htmlView : "";
         const jsonProps = typeof comp.jsonProperties === "string" ? comp.jsonProperties : "";
+        if (jsonProps.trim() !== "") {
+          try {
+            JSON.parse(jsonProps);
+          } catch {
+            // eXeLearning keeps it verbatim, so the project opens with a damaged iDevice.
+            issues.push({
+              level: "warning",
+              message: `iDevice ${comp.odeIdeviceId}: jsonProperties is not valid JSON`
+            });
+          }
+        }
         referencesInHtml(html, referencedPaths);
         referencesInJson(jsonProps, referencedPaths);
       }
