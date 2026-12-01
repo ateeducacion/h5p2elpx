@@ -24,6 +24,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@types/bun": "latest",
+    "elpx-test-corpus": "github:ateeducacion/elpx-test-corpus#v0.2.4",
     "jszip": "^3.10.1",
     "typescript": "^7.0.2"
   }
