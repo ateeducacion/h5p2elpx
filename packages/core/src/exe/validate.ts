@@ -10,6 +10,22 @@ export type ValidationResult = {
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
+/**
+ * A `{{context_path}}/<path>` reference in htmlView or jsonProperties; group 1 is the path as written.
+ * The backslash is excluded because jsonProperties is JSON: the quote that closes an inline
+ * `<img src="…">` is written `\"` there.
+ */
+const CONTEXT_REFERENCE = /\{\{context_path\}\}\/([^"'\s<>)\\]+)/g;
+
+/** The path of a reference, percent-decoded; as written when it is not percent-encoding ("100%"). */
+function decodeReference(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
 export async function validateElpx(data: Uint8Array): Promise<ValidationResult> {
   const issues: ValidationIssue[] = [];
   const stats = { pages: 0, iDevices: 0, resources: 0 };
@@ -119,18 +135,13 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
         }
         const html = typeof comp.htmlView === "string" ? comp.htmlView : "";
         const jsonProps = typeof comp.jsonProperties === "string" ? comp.jsonProperties : "";
-        // collect referenced asset paths from both htmlView (relative) and
-        // jsonProperties ({{context_path}}/...)
+        // Rendered HTML refers to resources relatively; content.xml does it through {{context_path}}.
         for (const attr of html.match(/(?:src|href|poster)="([^"]+)"/g) ?? []) {
           const v = attr.replace(/^[^"]*"|"$/g, "");
           if (v.startsWith("content/resources/")) referencedPaths.push(v);
         }
-        // Exclude backslash from the URL char class because jsonProperties
-        // is CDATA-wrapped JSON: the closing `"` in an inline `<img src="…">`
-        // becomes `\"`, so a naive `[^"]+` would swallow the backslash too
-        // and report bogus `…/foo.jpg\` "not found" warnings.
-        for (const m of jsonProps.matchAll(/\{\{context_path\}\}\/([^"'\s)\\]+)/g)) {
-          referencedPaths.push(`content/resources/${m[1]}`);
+        for (const m of `${html}\n${jsonProps}`.matchAll(CONTEXT_REFERENCE)) {
+          referencedPaths.push(decodeReference(m[1] ?? ""));
         }
       }
     }
@@ -153,10 +164,15 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
     if (!f.dir && p.startsWith("content/resources/")) stats.resources += 1;
   });
 
-  for (const ref of new Set(referencedPaths)) {
-    if (!resourcePaths.has(ref)) {
-      issues.push({ level: "warning", message: `Referenced resource not found: ${ref}` });
-    }
+  const missing = new Set<string>();
+  for (const ref of referencedPaths) {
+    // eXeLearning resolves the long form ({{context_path}}/content/resources/<path>, what its own
+    // writer emits) and the short one ({{context_path}}/<path>) to the same file.
+    const resource = ref.startsWith("content/resources/") ? ref : `content/resources/${ref}`;
+    if (!resourcePaths.has(resource) && !resourcePaths.has(ref)) missing.add(resource);
+  }
+  for (const resource of missing) {
+    issues.push({ level: "warning", message: `Referenced resource not found: ${resource}` });
   }
 
   const ok = !issues.some((i) => i.level === "error");
