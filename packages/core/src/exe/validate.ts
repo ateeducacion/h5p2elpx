@@ -10,20 +10,82 @@ export type ValidationResult = {
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-/**
- * A `{{context_path}}/<path>` reference in htmlView or jsonProperties; group 1 is the path as written.
- * The backslash is excluded because jsonProperties is JSON: the quote that closes an inline
- * `<img src="…">` is written `\"` there.
- */
-const CONTEXT_REFERENCE = /\{\{context_path\}\}\/([^"'\s<>)\\]+)/g;
+const CONTEXT = "{{context_path}}/";
 
-/** The path of a reference, percent-decoded; as written when it is not percent-encoding ("100%"). */
-function decodeReference(path: string): string {
-  try {
-    return decodeURIComponent(path);
-  } catch {
-    return path;
+/** Text of an HTML attribute value or text node: the entities a browser or an editor writes, decoded. */
+function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|amp|quot|apos|lt|gt|nbsp);/gi, (whole, name: string) => {
+    const n = name.toLowerCase();
+    if (n.startsWith("#x")) return String.fromCodePoint(Number.parseInt(n.slice(2), 16));
+    if (n.startsWith("#")) return String.fromCodePoint(Number.parseInt(n.slice(1), 10));
+    return { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " " }[n] ?? whole;
+  });
+}
+
+/**
+ * Resource references in a piece of HTML, as written (not yet decoded). A whole attribute value is one
+ * reference, so names with spaces, parentheses or apostrophes (as the ADC converter writes them) stay
+ * whole; inside a value, `url(…)` in a style is read too. Text outside attributes (game data, JSON in
+ * a script) has no delimiter of its own, so there a reference ends at a quote, a space or markup.
+ */
+function referencesInHtml(html: string, out: string[]): void {
+  const values: string[] = [];
+  const text = html.replace(
+    /\s[\w:-]+\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
+    (_all, dq?: string, sq?: string) => {
+      values.push(decodeEntities(dq ?? sq ?? ""));
+      return " ";
+    }
+  );
+  for (const value of values) {
+    const v = value.trim();
+    if (v.startsWith(CONTEXT) || v.startsWith("content/resources/")) {
+      out.push(v);
+      continue;
+    }
+    for (const m of v.matchAll(/url\(\s*(["']?)(\{\{context_path\}\}\/.*?)\1\s*\)/g))
+      out.push(m[2] ?? "");
   }
+  for (const m of decodeEntities(text).matchAll(/\{\{context_path\}\}\/[^"'\s<>\\]+/g))
+    out.push(m[0]);
+}
+
+/** Resource references in jsonProperties: every string value read as a reference or as HTML. */
+function referencesInJson(raw: string, out: string[]): void {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    // Damaged JSON: read it as text, with a quote ending each reference.
+    for (const m of raw.matchAll(/\{\{context_path\}\}\/[^"'\s<>\\]+/g)) out.push(m[0]);
+    return;
+  }
+  const visit = (value: unknown): void => {
+    if (typeof value === "string") {
+      if (value.trim().startsWith(CONTEXT)) out.push(value.trim());
+      else if (value.includes(CONTEXT)) referencesInHtml(value, out);
+    } else if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === "object") Object.values(value).forEach(visit);
+  };
+  visit(parsed);
+}
+
+/**
+ * The package paths a reference may point at: as written and percent-decoded, without a query string
+ * or fragment. `{{context_path}}/<path>` is `content/resources/<path>` unless the path already starts
+ * there (the long form eXeLearning writes), as the HTML export maps it.
+ */
+function resourceCandidates(reference: string): string[] {
+  const path = reference.replace(/[?#].*$/s, "");
+  const bare = path.startsWith(CONTEXT) ? path.slice(CONTEXT.length) : path;
+  const resource = bare.startsWith("content/resources/") ? bare : `content/resources/${bare}`;
+  let decoded = resource;
+  try {
+    decoded = decodeURIComponent(resource);
+  } catch {
+    // Not percent-encoding ("100%"): only the name as written.
+  }
+  return decoded === resource ? [resource] : [decoded, resource];
 }
 
 export async function validateElpx(data: Uint8Array): Promise<ValidationResult> {
@@ -135,14 +197,8 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
         }
         const html = typeof comp.htmlView === "string" ? comp.htmlView : "";
         const jsonProps = typeof comp.jsonProperties === "string" ? comp.jsonProperties : "";
-        // Rendered HTML refers to resources relatively; content.xml does it through {{context_path}}.
-        for (const attr of html.match(/(?:src|href|poster)="([^"]+)"/g) ?? []) {
-          const v = attr.replace(/^[^"]*"|"$/g, "");
-          if (v.startsWith("content/resources/")) referencedPaths.push(v);
-        }
-        for (const m of `${html}\n${jsonProps}`.matchAll(CONTEXT_REFERENCE)) {
-          referencedPaths.push(decodeReference(m[1] ?? ""));
-        }
+        referencesInHtml(html, referencedPaths);
+        referencesInJson(jsonProps, referencedPaths);
       }
     }
   }
@@ -166,10 +222,8 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
 
   const missing = new Set<string>();
   for (const ref of referencedPaths) {
-    // eXeLearning resolves the long form ({{context_path}}/content/resources/<path>, what its own
-    // writer emits) and the short one ({{context_path}}/<path>) to the same file.
-    const resource = ref.startsWith("content/resources/") ? ref : `content/resources/${ref}`;
-    if (!resourcePaths.has(resource) && !resourcePaths.has(ref)) missing.add(resource);
+    const candidates = resourceCandidates(ref);
+    if (!candidates.some((path) => resourcePaths.has(path))) missing.add(candidates[0] as string);
   }
   for (const resource of missing) {
     issues.push({ level: "warning", message: `Referenced resource not found: ${resource}` });

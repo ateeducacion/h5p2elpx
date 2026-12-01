@@ -64,9 +64,62 @@ describe("validateElpx", () => {
       ]);
     });
 
-    it("accepts a reference to a file of the package outside content/resources/", async () => {
+    it("maps every short-form reference to content/resources/, as the HTML export does", async () => {
+      // html-export turns {{context_path}}/libs/tool.js into content/resources/libs/tool.js.
       expect(
         await project(`<script src="${R}/libs/tool.js"></script>`, "", ["libs/tool.js"])
+      ).toEqual(["Referenced resource not found: content/resources/libs/tool.js"]);
+    });
+
+    it("reads names with spaces, parentheses and apostrophes, as the ADC converter writes them", async () => {
+      const html = `<img src="${R}/mapa de España.png"><img src="${R}/photo%20(1).png"><a href='${R}/l&#39;eau.pdf'>x</a>`;
+      expect(
+        await project(html, "", [
+          "content/resources/mapa de España.png",
+          "content/resources/photo (1).png",
+          "content/resources/l'eau.pdf"
+        ])
+      ).toEqual([]);
+    });
+
+    it("decodes HTML entities in htmlView, also inside CSS url()", async () => {
+      const html = `<div style="background-image: url(&quot;${R}/content/resources/bg.png&quot;)"></div><img src="${R}/a&amp;b.png">`;
+      expect(
+        await project(html, "", ["content/resources/bg.png", "content/resources/a&b.png"])
+      ).toEqual([]);
+    });
+
+    it("ignores a query string or a fragment", async () => {
+      const html = `<a href="${R}/content/resources/guide.pdf#page=3">g</a><video src="${R}/clip.mp4?t=10"></video>`;
+      expect(
+        await project(html, "", ["content/resources/guide.pdf", "content/resources/clip.mp4"])
+      ).toEqual([]);
+    });
+
+    it("accepts a file whose real name contains a percent sequence", async () => {
+      expect(
+        await project("", JSON.stringify({ u: `${R}/descuento%20verano.png` }), [
+          "content/resources/descuento%20verano.png"
+        ])
+      ).toEqual([]);
+    });
+
+    it("reads jsonProperties as JSON, so escaped slashes and \\u escapes resolve", async () => {
+      const json = String.raw`{"a":"{{context_path}}\/content\/resources\/x.png","b":"<img src=\"{{context_path}}/Espa\u00f1a.png\">"}`;
+      expect(
+        await project("", json, ["content/resources/x.png", "content/resources/España.png"])
+      ).toEqual([]);
+      expect(await project("", json, [])).toEqual([
+        "Referenced resource not found: content/resources/x.png",
+        "Referenced resource not found: content/resources/España.png"
+      ]);
+    });
+
+    it("percent-decodes relative content/resources/ references too", async () => {
+      expect(
+        await project(`<img src="content/resources/mapa%20de%20Espa%C3%B1a.png">`, "", [
+          "content/resources/mapa de España.png"
+        ])
       ).toEqual([]);
     });
 
