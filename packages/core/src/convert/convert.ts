@@ -119,6 +119,7 @@ export async function convertToElpxProject(
   }
 
   const adcResources: ElpxResource[] = [];
+  const h5pActivities: Array<{ pkg: H5PPackage; activityReport: ConversionActivityReport }> = [];
 
   for (const resolved of resolvedInputs) {
     const sourceFile = resolved.sourceFile;
@@ -156,6 +157,7 @@ export async function convertToElpxProject(
         });
       }
       ast = normalizePackage(pkg);
+      h5pActivities.push({ pkg, activityReport });
     } else {
       const plan = planAdcAssets(resolved.pkg);
       adcResources.push(...plan.resources);
@@ -210,14 +212,22 @@ export async function convertToElpxProject(
     throw new Error(`Strict mode: conversion contains unsupported H5P content.\n${list}`);
   }
 
+  // An H5P asset the converted project never refers to is something the target iDevice cannot show
+  // (a slide background, a book cover, a player config): don't copy it, and say so in the report.
+  const dropped = dropUnreferencedAssets(project, h5pActivities, assets);
+  report.summary.warnings += dropped;
+
   // Materialise the asset plan into the elpx resources list. H5P assets
   // go through the AssetCollector (which dedupes across packages); ADC
   // assets are pre-planned per package and appended verbatim.
-  const resources: ElpxResource[] = assets.all().map((e) => ({
-    path: e.outPath,
-    data: e.data,
-    mimeType: e.mimeType
-  }));
+  const resources: ElpxResource[] = assets
+    .all()
+    .filter((e) => !e.dropped)
+    .map((e) => ({
+      path: e.outPath,
+      data: e.data,
+      mimeType: e.mimeType
+    }));
   resources.push(...adcResources);
   project.resources = resources;
 
@@ -227,6 +237,38 @@ export async function convertToElpxProject(
     originalH5pPackages: opts.includeOriginalH5p ? originals : undefined,
     options: opts
   };
+}
+
+/**
+ * Mark the planned H5P assets that nothing in the project refers to as dropped, and add a warning
+ * naming each to the activity it came from. Returns how many were dropped.
+ */
+function dropUnreferencedAssets(
+  project: ElpxProject,
+  activities: Array<{ pkg: H5PPackage; activityReport: ConversionActivityReport }>,
+  assets: AssetCollector
+): number {
+  const text = project.pages
+    .flatMap((p) => p.blocks.flatMap((b) => b.iDevices))
+    .map(
+      (d) =>
+        `${d.htmlView}\n${typeof d.jsonProperties === "string" ? d.jsonProperties : JSON.stringify(d.jsonProperties ?? "")}`
+    )
+    .join("\n");
+  let dropped = 0;
+  for (const { pkg, activityReport } of activities) {
+    for (const entry of assets.perPackage(pkg).values()) {
+      const rel = entry.outPath.replace(/^content\/resources\//, "");
+      const used = new RegExp(`/${rel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w.-])`).test(
+        text
+      );
+      if (used || entry.dropped) continue;
+      entry.dropped = true;
+      dropped += 1;
+      activityReport.warnings.push(`Not used by the converted activity, so not copied: ${rel}`);
+    }
+  }
+  return dropped;
 }
 
 /**
@@ -451,7 +493,9 @@ function emitNode(
       }
       if (node.questionType === "blanks") {
         // node.answers carries the raw blank-text strings; convert *answer* → <u>answer</u>
-        const questions: FormQuestion[] = (node.answers ?? []).map((a) => blanksToFill(a.text));
+        const questions: FormQuestion[] = (node.answers ?? []).map((a) =>
+          blanksToFill(rewriteUrls(a.text, ctx.forHtml))
+        );
         if (questions.length === 0) {
           // sometimes the prompt itself contains *answer* markers (DragText, etc.)
           questions.push(blanksToFill(node.prompt));

@@ -88,9 +88,8 @@ describe("validateElpx on the corpus", () => {
 
 describe("what we convert, read with the corpus", () => {
   const FIXTURES = join(import.meta.dir, "../../../fixtures/h5p");
-  // Files copied into the project that nothing in it refers to: content that did not make it into the
-  // activity (the dictation's audio), or dead weight. Tracked in #66; remove a file when it is fixed.
-  const UNREFERENCED: Record<string, string[]> = {
+  // Source files the converted activity cannot show (#66): they are not copied, and the report says so.
+  const DROPPED: Record<string, string[]> = {
     "LumiH5PIDMultiChoiceTest.h5p": ["config.json"],
     "course-presentation.h5p": [
       "imageGlobalBackground-56c5a318a5141.jpg",
@@ -100,12 +99,6 @@ describe("what we convert, read with the corpus", () => {
       "imageSlideBackground-56c5a35570519.jpg",
       "imageSlideBackground-56c5a358dfeeb.jpg",
       "imageSlideBackground-56c5a35d31b88.jpg"
-    ],
-    "dictation.h5p": [
-      "sample-5a5127a9d63ac.mp3",
-      "sample-5a5127ba424de.mp3",
-      "sampleAlternative-5a5127a422984.mp3",
-      "sampleAlternative-5a5127cbbb6e5.mp3"
     ],
     "iframe-embedder.h5p": ["file-58f4e1c3b6460.PNG"],
     "interactive-book.h5p": [
@@ -127,13 +120,13 @@ describe("what we convert, read with the corpus", () => {
   };
   const fixtures = readdirSync(FIXTURES).filter((name) => name.endsWith(".h5p"));
 
-  it("lists unreferenced files only for fixtures that exist", () => {
-    expect(Object.keys(UNREFERENCED).filter((name) => !fixtures.includes(name))).toEqual([]);
+  it("lists dropped files only for fixtures that exist", () => {
+    expect(Object.keys(DROPPED).filter((name) => !fixtures.includes(name))).toEqual([]);
   });
 
   it.each(fixtures)("%s converts to a sound project", async (name) => {
     const data = new Uint8Array(readFileSync(join(FIXTURES, name)));
-    const { elpx } = await convert([{ kind: "h5p-bytes", data, filename: name }]);
+    const { elpx, report } = await convert([{ kind: "h5p-bytes", data, filename: name }]);
 
     // Strict XML, as eXeLearning reads it; pages, blocks and iDevices each with their own id.
     const summary = summarize(elpx);
@@ -150,9 +143,11 @@ describe("what we convert, read with the corpus", () => {
     // Every reference points at a file of the package.
     const resources = resourcesOf(elpx);
     expect(resources.missing).toEqual([]);
-    expect(resources.unused).toEqual(
-      (UNREFERENCED[name] ?? []).map((file) => `content/resources/${file}`)
-    );
+    // Nothing is left behind: a file is used, or it is not copied and the report names it (#66).
+    expect(resources.unused).toEqual([]);
+    const warnings = report.activities.flatMap((a) => a.warnings).join("\n");
+    for (const file of DROPPED[name] ?? []) expect(warnings).toContain(file);
+    expect(report.summary.warnings).toBe(report.activities.flatMap((a) => a.warnings).length);
 
     const validation = await validateElpx(elpx);
     expect(validation.issues.filter((i) => i.level === "error")).toEqual([]);
