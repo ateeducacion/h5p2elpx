@@ -2,9 +2,9 @@
 // then exports) and requires the same content, metadata and navigation: what we write is what
 // eXeLearning itself would write. Opt-in: EXELEARNING_DIR=/path/to/exelearning bun test (that checkout
 // needs `bun install`).
-import { describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compare, type Summary, summarize } from "elpx-test-corpus";
@@ -26,7 +26,14 @@ const withKnownIssues = (ours: Summary, resaved: Summary): Summary => ({
 });
 
 describe.skipIf(!EXE)("eXeLearning saves what we write unchanged", () => {
-  const dir = mkdtempSync(join(tmpdir(), "h5p2elpx-upstream-"));
+  // Made and removed around the tests: bun runs a skipped describe's body too.
+  let dir = "";
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "h5p2elpx-upstream-"));
+  });
+  afterAll(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  });
 
   it.each(readdirSync(FIXTURES).filter((n) => n.endsWith(".h5p")))(
     "%s",

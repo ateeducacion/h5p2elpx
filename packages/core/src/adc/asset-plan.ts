@@ -11,7 +11,7 @@ export type AdcAssetPlan = {
 /**
  * ADC assets live under `resources/<...>` inside the source ZIP. eXeLearning
  * stores them under `content/resources/<...>` and references them via the
- * `{{context_path}}/<...>` placeholder. This planner builds both sides at
+ * `{{context_path}}/content/resources/<...>` placeholder. This planner builds both sides at
  * once so the normalizer/emitter can rewrite URLs without re-walking the
  * asset list.
  */
