@@ -108,8 +108,8 @@ describe("convert H5P.CoursePresentation", () => {
     // One container per slide
     expect(html).toContain("cp-slide");
     // Background image kept (asset path rewritten to {{context_path}})
-    expect(html).toMatch(/\{\{context_path\}\}\/bg\.jpg/);
-    expect(html).toMatch(/\{\{context_path\}\}\/button\.png/);
+    expect(html).toMatch(/\{\{context_path\}\}\/content\/resources\/bg\.jpg/);
+    expect(html).toMatch(/\{\{context_path\}\}\/content\/resources\/button\.png/);
     // Percent-based positioning preserved
     expect(html).toContain("left:46.8%");
     expect(html).toContain("top:32.3%");

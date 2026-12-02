@@ -28,10 +28,10 @@ describe("convert image H5P", () => {
     expect(foundLegacy).toBe(false);
 
     const xml = await zip.file("content.xml")!.async("string");
-    // htmlView MUST use the {{context_path}}/<file> token form, not a
+    // htmlView MUST use the {{context_path}}/content/resources/<file> token form, not a
     // hard-coded relative path — eXe's importer converts the token to
     // asset://<uuid> on load.
-    expect(xml).toContain("{{context_path}}/p.png");
+    expect(xml).toContain("{{context_path}}/content/resources/p.png");
     expect(xml).not.toContain("content/resources/images/p.png");
   });
 });

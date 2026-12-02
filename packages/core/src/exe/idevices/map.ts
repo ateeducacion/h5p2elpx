@@ -240,16 +240,9 @@ export function buildMapIdevice(input: MapInput): ElpxIdevice {
     typeName: "map",
     title: input.title ?? "Map",
     htmlView,
-    jsonProperties: {
-      ideviceId: id,
-      textInfoDurationInput: "",
-      textInfoDurationTextInput: "",
-      textInfoParticipantsInput: "",
-      textInfoParticipantsTextInput: "",
-      textTextarea: htmlView,
-      textFeedbackInput: "",
-      textFeedbackTextarea: ""
-    },
+    // The game lives in htmlView; eXeLearning keeps jsonProperties empty for it (a text-iDevice
+    // template here is dropped on import).
+    jsonProperties: {},
     order: input.order,
     visibility: true
   };

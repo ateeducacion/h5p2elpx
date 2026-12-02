@@ -74,16 +74,9 @@ export function buildInteractiveVideoIdevice(input: InteractiveVideoInput): Elpx
     typeName: "interactive-video",
     title: input.title ?? "Interactive video",
     htmlView,
-    jsonProperties: {
-      ideviceId: id,
-      textInfoDurationInput: "",
-      textInfoParticipantsInput: "",
-      textInfoDurationTextInput: "",
-      textInfoParticipantsTextInput: "",
-      textTextarea: htmlView,
-      textFeedbackInput: "",
-      textFeedbackTextarea: ""
-    },
+    // The game lives in htmlView; eXeLearning keeps jsonProperties empty for it (a text-iDevice
+    // template here is dropped on import).
+    jsonProperties: {},
     order: input.order,
     visibility: true
   };

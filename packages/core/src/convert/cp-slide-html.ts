@@ -10,7 +10,7 @@ import { buildVideoEmbed } from "../utils/embed.ts";
  * positioning inside a 16:9 container (the H5P default aspect ratio).
  *
  * Asset paths are rewritten through `forHtml` so they end up as
- * `{{context_path}}/<filename>` (per the AGENTS.md invariant), which the
+ * `{{context_path}}/content/resources/<filename>` (per the AGENTS.md invariant), which the
  * eXe importer later resolves to `asset://<uuid>`.
  */
 export function buildCpSlideHtml(slide: CpSlide, forHtml: (src: string) => string): string {

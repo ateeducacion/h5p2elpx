@@ -118,7 +118,7 @@ describe("fallback adapters with visible output", () => {
     expect(text.htmlView).toContain("Matches: blueberry");
     expect(text.htmlView).toContain("Possible results");
     expect(text.htmlView).toContain("automatic personality scoring is not preserved");
-    expect(text.htmlView).toContain("{{context_path}}/title.png");
-    expect(text.htmlView).toContain("{{context_path}}/strawberry.png");
+    expect(text.htmlView).toContain("{{context_path}}/content/resources/title.png");
+    expect(text.htmlView).toContain("{{context_path}}/content/resources/strawberry.png");
   });
 });

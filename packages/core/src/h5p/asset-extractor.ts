@@ -10,7 +10,8 @@ import { guessMime } from "../utils/mime.ts";
  *     `audios/`, `videos/`, `files/` subdirectories are storage convention,
  *     not user choices, so we drop them on the way out.
  *   - In `<htmlView>` and `<jsonProperties>` (both inside `content.xml`):
- *     the path-template form `{{context_path}}/<filename>`. eXe's importer
+ *     the path-template form `{{context_path}}/content/resources/<filename>`
+ *     (the long form eXeLearning 4 saves). eXe's importer
  *     converts that back to `asset://<uuid>` on load via
  *     `convertContextPathToAssetRefs()`; the page renderer resolves it to
  *     a relative path at HTML render time.
@@ -56,7 +57,8 @@ export class AssetCollector {
     const finalRel = this.allocate(flat);
     const entry: AssetPlanEntry = {
       outPath: `content/resources/${finalRel}`,
-      url: `{{context_path}}/${finalRel}`,
+      // The long form eXeLearning 4 writes; it rewrites the short {{context_path}}/<file> to it on save.
+      url: `{{context_path}}/content/resources/${finalRel}`,
       data: asset.data,
       mimeType: asset.mimeType ?? guessMime(asset.filename)
     };
@@ -100,7 +102,7 @@ export class AssetCollector {
   }
 }
 
-/** URL rewriter — same `{{context_path}}/<file>` form is used in both
+/** URL rewriter — same `{{context_path}}/content/resources/<file>` form is used in both
  *  `htmlView` and `jsonProperties` (the importer converts to `asset://`
  *  on load; the page renderer resolves to a relative path at HTML render
  *  time). Both names are kept for backward compatibility with callers. */

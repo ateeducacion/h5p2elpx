@@ -32,9 +32,9 @@ describe("H5P.ImageSequencing accepts the real `sequenceImages` field", () => {
     const flat = result.project.pages.flatMap((p) => p.blocks.flatMap((b) => b.iDevices));
     const text = flat.find((i) => i.typeName === "text")!;
     const html = text.htmlView;
-    expect(html).toContain('<img src="{{context_path}}/a.png"');
-    expect(html).toContain('<img src="{{context_path}}/b.png"');
-    expect(html).toContain('<img src="{{context_path}}/c.png"');
+    expect(html).toContain('<img src="{{context_path}}/content/resources/a.png"');
+    expect(html).toContain('<img src="{{context_path}}/content/resources/b.png"');
+    expect(html).toContain('<img src="{{context_path}}/content/resources/c.png"');
     expect(html).toContain("Evaporation");
     // Asset is flattened into content/resources/.
     expect(

@@ -27,8 +27,9 @@ import { newOdeId } from "./ids.ts";
 const builder = new XMLBuilder({
   ignoreAttributes: false,
   attributeNamePrefix: "@_",
-  format: true,
-  indentBy: "  ",
+  // Unformatted: with format on, the builder puts a newline and indentation inside every CDATA, and
+  // that whitespace becomes part of htmlView and jsonProperties.
+  format: false,
   suppressEmptyNode: false,
   cdataPropName: "__cdata"
 });
@@ -104,20 +105,22 @@ function pagProps(block: ElpxBlock) {
   ];
 }
 
-/**
- * Component-level properties eXeLearning always emits per the snippets in
- * `doc/elpx-format/idevices/snippets.md`. `teacherOnly` is omitted when
- * false to match the default eXe export shape; emitted as `"true"` when
- * the iDevice is marked teacher-only.
- */
+/** Component-level properties, as eXeLearning 4 saves them (visibility, teacherOnly, cssClass). */
 function componentProps(idev: ElpxIdevice) {
-  const props: Array<{ key: string; value: string }> = [
-    { key: "identifier", value: "" },
-    { key: "visibility", value: "true" },
-    { key: "cssClass", value: "" }
-  ];
-  if (idev.teacherOnly) props.push({ key: "teacherOnly", value: "true" });
-  return { odeComponentsProperty: props };
+  return {
+    odeComponentsProperty: [
+      kv("visibility", "true"),
+      kv("teacherOnly", idev.teacherOnly ? "true" : "false"),
+      kv("cssClass", "")
+    ]
+  };
+}
+
+/** jsonProperties as eXeLearning writes it: empty when there are no properties. */
+function serializeJson(json: unknown): string {
+  if (json === undefined || json === null) return "";
+  if (typeof json === "object" && !Array.isArray(json) && Object.keys(json).length === 0) return "";
+  return JSON.stringify(json);
 }
 
 function buildComponent(idev: ElpxIdevice) {
@@ -127,7 +130,7 @@ function buildComponent(idev: ElpxIdevice) {
     odeIdeviceId: idev.id,
     odeIdeviceTypeName: idev.typeName,
     htmlView: { __cdata: idev.htmlView ?? "" },
-    jsonProperties: { __cdata: JSON.stringify(idev.jsonProperties ?? {}) },
+    jsonProperties: { __cdata: serializeJson(idev.jsonProperties) },
     odeComponentsOrder: String(idev.order),
     odeComponentsProperties: componentProps(idev)
   };
@@ -160,7 +163,15 @@ export function buildContentXml(project: ElpxProject, opts: BuildContentXmlOptio
       pageName: page.title,
       odeNavStructureOrder: String(idx),
       odeNavStructureProperties: {
-        odeNavStructureProperty: [kv("titlePage", page.title)]
+        // As eXeLearning 4 saves them: the title, then every page setting at its default.
+        odeNavStructureProperty: [
+          kv("titlePage", page.title),
+          kv("visibility", "true"),
+          kv("highlight", "false"),
+          kv("hidePageTitle", "false"),
+          kv("editableInPage", "false"),
+          kv("titleNode", "")
+        ]
       },
       odePagStructures: {
         odePagStructure: page.blocks
@@ -216,7 +227,10 @@ export function buildContentXml(project: ElpxProject, opts: BuildContentXmlOptio
           kv("pp_addMathJax", "false"),
           kv("pp_addPagination", "true"),
           kv("pp_addSearchBox", "false"),
-          kv("pp_globalFont", "")
+          kv("pp_globalFont", "default"),
+          kv("exportSource", "true"),
+          kv("pp_passScore", "5"),
+          kv("pp_passScoreEveryActivity", "false")
         ]
       },
       odeNavStructures: {
