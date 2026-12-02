@@ -494,7 +494,7 @@ function emitNode(
       if (node.questionType === "blanks") {
         // node.answers carries the raw blank-text strings; convert *answer* → <u>answer</u>
         const questions: FormQuestion[] = (node.answers ?? []).map((a) =>
-          blanksToFill(rewriteUrls(a.text, ctx.forHtml))
+          blanksToFill(rewriteUrls(sanitizeHtml(a.text), ctx.forHtml))
         );
         if (questions.length === 0) {
           // sometimes the prompt itself contains *answer* markers (DragText, etc.)
