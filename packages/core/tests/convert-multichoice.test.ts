@@ -110,6 +110,25 @@ describe("question adapters preserve `content.media.type` intro images", () => {
     expect(res).toBeDefined();
   });
 
+  it("H5P.Blanks: the blanks text is sanitized like every other answer", async () => {
+    const bytes = await makeH5pZip({
+      mainLibrary: "H5P.Blanks",
+      content: {
+        text: "<p>Fill in</p>",
+        questions: [
+          '<img src="x.png" onerror="alert(1)"> The cat is *on* the table.<script>alert(2)</script>'
+        ]
+      }
+    });
+    const result = await convert([{ kind: "h5p-bytes", data: bytes, filename: "bl.h5p" }]);
+    const form = result.project.pages
+      .flatMap((p) => p.blocks.flatMap((b) => b.iDevices))
+      .find((i) => i.typeName === "form")!;
+    const baseText = (form.jsonProperties as any).questionsData[0].baseText as string;
+    expect(baseText).toContain("<u>on</u>");
+    expect(baseText).not.toMatch(/onerror|<script/i);
+  });
+
   it("H5P.MultiChoice: prepends a <figure><img> to the question baseText", async () => {
     const bytes = await makeH5pZip({
       mainLibrary: "H5P.MultiChoice",

@@ -27,6 +27,8 @@ export type AssetPlanEntry = {
   url: string;
   data: Uint8Array;
   mimeType?: string;
+  /** Set when nothing in the converted project refers to the asset: it is not written. */
+  dropped?: boolean;
 };
 
 /** H5P stores assets under one of these well-known subfolders; eXe doesn't
