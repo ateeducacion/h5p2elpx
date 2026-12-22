@@ -14,6 +14,17 @@ const MESSAGES: Record<string, string> = {
   ZIP_INVALID: "Not a valid ZIP",
   CONTENT_XML_MISSING: "Missing content.xml",
   XML_MALFORMED: "content.xml is not well-formed",
+  ZIP_ENCRYPTED: "Encrypted zip",
+  RESOURCE_CORRUPTED: "CRC32 mismatch",
+  DUPLICATE_ENTRY: "Repeated entry: content.xml",
+  ENCODING_MISMATCH: "content.xml is not valid UTF-8",
+  EXTERNAL_ENTITY: "External entities are not supported",
+  MISSING_ROOT: "content.xml has no <ode> root element",
+  MISSING_BLOCK_ID: "Block missing odeBlockId",
+  MISSING_COMP_BLOCK_ID: "iDevice missing odeBlockId",
+  MISSING_IDEVICE_ID: "iDevice missing odeIdeviceId",
+  MISSING_IDEVICE_TYPE: "iDevice missing odeIdeviceTypeName",
+  PAGE_CYCLE: "is in a cycle of pages",
   MISSING_NAV_STRUCTURES: "Project has no pages",
   MISSING_PAGE_ID: "Page missing odePageId",
   DUPLICATE_ID: "Duplicate id",
@@ -31,6 +42,11 @@ const IGNORED: Record<string, string> = {
   MISSING_COMP_PAGE_ID: "a page without id is reported once; its iDevices are not checked",
   DUPLICATE_RESOURCE: "identical files are not compared",
   CASE_COLLISION: "names are not compared case-insensitively",
+  BROKEN_INTERNAL_LINK: "links between pages are not followed",
+  INSECURE_REMOTE: "remote addresses are not checked",
+  LOCAL_FILE_REFERENCE: "only references to files of the package are checked",
+  EMPTY_RESOURCE: "the content of the files is not checked",
+  RESOURCE_TYPE_MISMATCH: "the content of the files is not checked",
   UNUSED_RESOURCE: "unreferenced files are checked on what we convert, below, not by validate"
 };
 
@@ -40,7 +56,9 @@ const DIFFERENT_VERDICT: Record<string, string> = {
   "edge/empty-project": "Project has no pages",
   // eXeLearning strips a single top-level folder and opens a single nested package; validate does not.
   "edge/wrapped-in-folder": "Missing content.xml",
-  "edge/nested-package": "Missing content.xml"
+  "edge/nested-package": "Missing content.xml",
+  // eXeLearning imports a 2.x project; we only write and check the current format.
+  "edge/legacy-elp": "Missing content.xml"
 };
 
 describe("validateElpx on the corpus", () => {

@@ -66,9 +66,13 @@ function decodeEntities(text: string): string {
 function referencesInHtml(html: string, out: string[]): void {
   const values: string[] = [];
   const text = html.replace(
-    /\s[\w:-]+\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
-    (_all, dq?: string, sq?: string) => {
-      values.push(decodeEntities(dq ?? sq ?? ""));
+    /\s([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
+    (_all, name: string, dq?: string, sq?: string) => {
+      const value = decodeEntities(dq ?? sq ?? "");
+      // "small.png 1x, big.png 2x": each address ends at a space.
+      if (name.toLowerCase() === "srcset")
+        values.push(...(value.match(/[^\s,]\S*[^\s,](?=[\s,]|$)/g) ?? []));
+      else values.push(value);
       return " ";
     }
   );
@@ -129,7 +133,7 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
 
   let zip: JSZip;
   try {
-    zip = await JSZip.loadAsync(data);
+    zip = await JSZip.loadAsync(data, { checkCRC32: true });
   } catch (err) {
     return {
       ok: false,
@@ -139,11 +143,17 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
   }
 
   // A folder whose contents are already reported adds nothing (zippers store the parents too).
-  const unsafe = storedEntryNames(data).filter((name) => UNSAFE_PATH.test(name));
+  const names = storedEntryNames(data);
+  const unsafe = names.filter((name) => UNSAFE_PATH.test(name));
   for (const name of unsafe) {
     if (!(name.endsWith("/") && unsafe.some((other) => other !== name && other.startsWith(name)))) {
       issues.push({ level: "error", message: `Unsafe entry path: ${name}` });
     }
+  }
+
+  // Which of the two is read depends on the reader.
+  for (const name of new Set(names.filter((n, i) => names.indexOf(n) !== i))) {
+    issues.push({ level: "error", message: `Repeated entry: ${name}` });
   }
 
   const contentXml = zip.file("content.xml");
@@ -168,7 +178,13 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
     }
   }
 
-  const xml = await contentXml.async("string");
+  let xml: string;
+  try {
+    xml = new TextDecoder("utf-8", { fatal: true }).decode(await contentXml.async("uint8array"));
+  } catch {
+    issues.push({ level: "error", message: "content.xml is not valid UTF-8" });
+    return { ok: false, issues, stats };
+  }
   // XMLParser recovers what it can from a damaged document; eXeLearning refuses to open one.
   // fast-xml-validator is what fast-xml-parser 5 points to now that its own XMLValidator is deprecated.
   try {
@@ -299,6 +315,21 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
         message: `Page ${page.odePageId} has odeParentPageId ${parent} but no such page exists`
       });
     }
+  }
+
+  // A page that never reaches the top: eXeLearning drops it, and the pages under it.
+  const parentOf = new Map<string, string>(
+    navStructures.map((page) => [String(page.odePageId ?? ""), String(page.odeParentPageId ?? "")])
+  );
+  for (const id of pageIds) {
+    const above = new Set<string>();
+    let at = id;
+    while (pageIds.has(at) && !above.has(at)) {
+      above.add(at);
+      at = parentOf.get(at) ?? "";
+    }
+    if (above.has(at))
+      issues.push({ level: "error", message: `Page ${id} is in a cycle of pages` });
   }
 
   const resourcePaths = new Set<string>();
