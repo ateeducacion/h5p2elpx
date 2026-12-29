@@ -22,7 +22,7 @@ Supported inputs:
 
 ## Installation
 
-The CLI and the library are one npm package, `h5p2elpx`. It needs Node 22 or
+The CLI and the library are one npm package, `h5p2elpx`. It needs Node 22.12 or
 newer:
 
 ```bash

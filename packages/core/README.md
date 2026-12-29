@@ -5,7 +5,7 @@ projects, from the command line or in the browser.
 
 ## Command line
 
-Needs Node 22 or newer.
+Needs Node 22.12 or newer.
 
 ```bash
 npx h5p2elpx convert activity.h5p -o activity.elpx
