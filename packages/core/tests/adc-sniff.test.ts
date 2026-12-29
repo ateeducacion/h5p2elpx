@@ -1,7 +1,7 @@
 import { describe, it, expect } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import JSZip from "jszip";
+import { strToU8, zipSync } from "fflate";
 import { sniffAdcZip } from "../src/adc/sniff.ts";
 
 const FIXTURES = resolve(__dirname, "../../../fixtures/adc");
@@ -30,9 +30,7 @@ describe("sniffAdcZip", () => {
   });
 
   it("returns null for an unrelated zip", async () => {
-    const zip = new JSZip();
-    zip.file("hello.txt", "world");
-    const bytes = new Uint8Array(await zip.generateAsync({ type: "uint8array" }));
+    const bytes = zipSync({ "hello.txt": strToU8("world") });
     expect(await sniffAdcZip(bytes)).toBeNull();
   });
 

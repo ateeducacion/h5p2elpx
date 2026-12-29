@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import JSZip from "jszip";
+import { strFromU8, unzipSync } from "fflate";
 import { convert } from "../src/convert/convert.ts";
 import { validateElpx } from "../src/exe/validate.ts";
 import { makeH5pZip } from "./_helpers.ts";
@@ -30,7 +30,7 @@ describe("convert H5P.Crossword", () => {
     const result = await convert([{ kind: "h5p-bytes", data: bytes, filename: "crossword.h5p" }], {
       language: "es"
     });
-    const xml = await (await JSZip.loadAsync(result.elpx)).file("content.xml")!.async("string");
+    const xml = strFromU8(unzipSync(result.elpx)["content.xml"]!);
     const match = xml.match(/crucigrama-DataGame[^>]*>([^<]+)</);
     const decoded = JSON.parse(decryptGameData(match![1]!));
     expect(decoded.msgs.msgReply).toBe("Responder");
@@ -55,8 +55,8 @@ describe("convert H5P.Crossword", () => {
     const validation = await validateElpx(result.elpx);
     expect(validation.ok).toBe(true);
 
-    const zip = await JSZip.loadAsync(result.elpx);
-    const xml = await zip.file("content.xml")!.async("string");
+    const zip = unzipSync(result.elpx);
+    const xml = strFromU8(zip["content.xml"]!);
     expect(xml).toContain("<odeIdeviceTypeName>crossword</odeIdeviceTypeName>");
     expect(xml).toContain("crucigrama-DataGame");
 
@@ -93,8 +93,8 @@ describe("convert H5P.Crossword", () => {
       }
     });
     const result = await convert([{ kind: "h5p-bytes", data: bytes, filename: "crossword.h5p" }]);
-    const zip = await JSZip.loadAsync(result.elpx);
-    const xml = await zip.file("content.xml")!.async("string");
+    const zip = unzipSync(result.elpx);
+    const xml = strFromU8(zip["content.xml"]!);
     const match = xml.match(/crucigrama-DataGame[^>]*>([^<]+)</);
     const decoded = JSON.parse(decryptGameData(match![1]!));
     // Length-desc order: the truncated 14-char word comes first.
@@ -127,8 +127,8 @@ describe("convert H5P.Crossword", () => {
       }
     });
     const result = await convert([{ kind: "h5p-bytes", data: bytes, filename: "crossword.h5p" }]);
-    const zip = await JSZip.loadAsync(result.elpx);
-    const xml = await zip.file("content.xml")!.async("string");
+    const zip = unzipSync(result.elpx);
+    const xml = strFromU8(zip["content.xml"]!);
     const match = xml.match(/crucigrama-DataGame[^>]*>([^<]+)</);
     const decoded = JSON.parse(decryptGameData(match![1]!));
     // Half-split sends the first ceil(5/2)=3 as verticals. We want

@@ -47,7 +47,7 @@
   "dependencies": {
     "fast-xml-parser": "^5.0.0",
     "fast-xml-validator": "^1.4.4",
-    "jszip": "^3.10.1",
+    "fflate": "^0.8.4",
     "zod": "^4.0.0"
   },
   "engines": {

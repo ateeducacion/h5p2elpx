@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "bun:test";
-import JSZip from "jszip";
+import { unzipSync } from "fflate";
 import { convert, convertH5pToElpxProject, convertToElpxProject } from "../src/convert/convert.ts";
 import { writeElpx } from "../src/exe/elpx-writer.ts";
 import { makeH5pZip } from "./_helpers.ts";
@@ -64,8 +64,8 @@ describe("convertToElpxProject", () => {
     const elpx = await writeElpx(stage.project, {
       originalH5pPackages: stage.originalH5pPackages
     });
-    const zip = await JSZip.loadAsync(elpx);
-    expect(zip.file("content/resources/original/orig.h5p")).not.toBeNull();
+    const zip = unzipSync(elpx);
+    expect(zip["content/resources/original/orig.h5p"]).toBeDefined();
   });
 });
 
@@ -99,8 +99,8 @@ describe("convertToElpxProject", () => {
       enableSearch: stage.options.enableSearch,
       enableMathJax: stage.options.enableMathJax
     });
-    const zip = await JSZip.loadAsync(elpx);
-    expect(zip.file("content.xml")).not.toBeNull();
-    expect(zip.file("theme/config.xml")).not.toBeNull();
+    const zip = unzipSync(elpx);
+    expect(zip["content.xml"]).toBeDefined();
+    expect(zip["theme/config.xml"]).toBeDefined();
   });
 });

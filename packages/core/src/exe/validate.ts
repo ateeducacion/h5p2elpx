@@ -1,6 +1,6 @@
-import JSZip from "jszip";
 import { XMLParser } from "fast-xml-parser";
 import { SyntaxValidator } from "fast-xml-validator";
+import { crc32, listZip, type StoredEntry, type Zip } from "../utils/zip.ts";
 
 export type ValidationIssue = { level: "error" | "warning"; message: string };
 export type ValidationResult = {
@@ -12,34 +12,6 @@ export type ValidationResult = {
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 const CONTEXT = "{{context_path}}/";
-
-/**
- * Entry names exactly as stored in the ZIP's central directory. JSZip resolves "../" away from the
- * names it exposes and keeps only one entry per resolved name, so an unsafe entry followed by a safe
- * one with the same resolved name would be invisible through it.
- * ponytail: classic central directory only; a ZIP64 archive yields no names (add ZIP64 if needed).
- */
-function storedEntryNames(data: Uint8Array): string[] {
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  let end = -1;
-  for (let i = data.length - 22; i >= Math.max(0, data.length - 22 - 0xffff); i--) {
-    if (view.getUint32(i, true) === 0x06054b50) {
-      end = i;
-      break;
-    }
-  }
-  if (end < 0) return [];
-  const names: string[] = [];
-  const utf8 = new TextDecoder();
-  let p = view.getUint32(end + 16, true);
-  for (let n = view.getUint16(end + 10, true); n > 0 && p + 46 <= data.length; n--) {
-    if (view.getUint32(p, true) !== 0x02014b50) break;
-    const nameLength = view.getUint16(p + 28, true);
-    names.push(utf8.decode(data.subarray(p + 46, p + 46 + nameLength)));
-    p += 46 + nameLength + view.getUint16(p + 30, true) + view.getUint16(p + 32, true);
-  }
-  return names;
-}
 
 /** An id element that is absent or empty; "0" is an id. */
 const noId = (id: unknown): boolean => id === undefined || id === null || String(id) === "";
@@ -131,9 +103,12 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
   const issues: ValidationIssue[] = [];
   const stats = { pages: 0, iDevices: 0, resources: 0 };
 
-  let zip: JSZip;
+  let entries: StoredEntry[];
   try {
-    zip = await JSZip.loadAsync(data, { checkCRC32: true });
+    entries = listZip(data);
+    for (const entry of entries) {
+      if (crc32(entry.bytes()) !== entry.crc) throw new Error("Corrupted zip: CRC32 mismatch");
+    }
   } catch (err) {
     return {
       ok: false,
@@ -142,8 +117,12 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
     };
   }
 
+  const zip: Zip = new Map(entries.map((entry) => [entry.path, entry]));
+
+  // Names as stored: a path has "../" resolved away, and of two entries with one path only the last is
+  // in `zip`, so an unsafe entry followed by a safe one would be invisible through it.
+  const names = entries.map((entry) => entry.storedName);
   // A folder whose contents are already reported adds nothing (zippers store the parents too).
-  const names = storedEntryNames(data);
   const unsafe = names.filter((name) => UNSAFE_PATH.test(name));
   for (const name of unsafe) {
     if (!(name.endsWith("/") && unsafe.some((other) => other !== name && other.startsWith(name)))) {
@@ -156,22 +135,22 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
     issues.push({ level: "error", message: `Repeated entry: ${name}` });
   }
 
-  const contentXml = zip.file("content.xml");
+  const contentXml = zip.get("content.xml");
   if (!contentXml) {
     issues.push({ level: "error", message: "Missing content.xml" });
     return { ok: false, issues, stats };
   }
-  if (!zip.file("content.dtd")) {
+  if (!zip.has("content.dtd")) {
     issues.push({ level: "warning", message: "Missing content.dtd" });
   }
-  if (!zip.file("index.html")) {
+  if (!zip.has("index.html")) {
     issues.push({ level: "warning", message: "Missing index.html" });
   }
-  const screenshot = zip.file("screenshot.png");
+  const screenshot = zip.get("screenshot.png");
   if (!screenshot) {
     issues.push({ level: "warning", message: "Missing screenshot.png" });
   } else {
-    const bytes = new Uint8Array(await screenshot.async("arraybuffer"));
+    const bytes = screenshot.bytes();
     const magicOk = PNG_MAGIC.every((b, i) => bytes[i] === b);
     if (!magicOk) {
       issues.push({ level: "error", message: "screenshot.png is not a valid PNG (magic bytes)" });
@@ -180,7 +159,7 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
 
   let xml: string;
   try {
-    xml = new TextDecoder("utf-8", { fatal: true }).decode(await contentXml.async("uint8array"));
+    xml = new TextDecoder("utf-8", { fatal: true }).decode(contentXml.bytes());
   } catch {
     issues.push({ level: "error", message: "content.xml is not valid UTF-8" });
     return { ok: false, issues, stats };
@@ -333,10 +312,11 @@ export async function validateElpx(data: Uint8Array): Promise<ValidationResult> 
   }
 
   const resourcePaths = new Set<string>();
-  zip.forEach((p, f) => {
-    if (!f.dir) resourcePaths.add(p);
-    if (!f.dir && p.startsWith("content/resources/")) stats.resources += 1;
-  });
+  for (const p of zip.keys()) {
+    if (p.endsWith("/")) continue;
+    resourcePaths.add(p);
+    if (p.startsWith("content/resources/")) stats.resources += 1;
+  }
 
   const missing = new Set<string>();
   for (const ref of referencedPaths) {

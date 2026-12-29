@@ -25,7 +25,6 @@
     "@playwright/test": "^1.66.1",
     "@types/bun": "latest",
     "elpx-test-corpus": "github:ateeducacion/elpx-test-corpus#v0.6.1",
-    "jszip": "^3.10.1",
     "typescript": "^7.0.2"
   }
 }

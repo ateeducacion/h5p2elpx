@@ -2,7 +2,7 @@ import { describe, it, expect } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import JSZip from "jszip";
+import { strFromU8, unzipSync } from "fflate";
 import { validateElpx } from "../src/exe/validate.ts";
 import { convert } from "../src/convert/convert.ts";
 import { makeH5pZip } from "./_helpers.ts";
@@ -19,9 +19,9 @@ describe("real eXeLearning .elpx fixtures", () => {
       `${file} is a ZIP with content.xml + content.dtd and validates`,
       async () => {
         const bytes = new Uint8Array(await readFile(path));
-        const zip = await JSZip.loadAsync(bytes);
-        expect(zip.file("content.xml")).not.toBeNull();
-        expect(zip.file("content.dtd")).not.toBeNull();
+        const zip = unzipSync(bytes);
+        expect(zip["content.xml"]).toBeDefined();
+        expect(zip["content.dtd"]).toBeDefined();
         const v = await validateElpx(bytes);
         expect(v.ok).toBe(true);
         expect(v.stats.pages).toBeGreaterThan(0);
@@ -42,11 +42,11 @@ describe("real eXeLearning .elpx fixtures", () => {
       templateBytes
     });
 
-    const out = await JSZip.loadAsync(result.elpx);
-    expect(out.file("theme/style.css")).not.toBeNull();
-    expect(out.file("index.html")).not.toBeNull();
+    const out = unzipSync(result.elpx);
+    expect(out["theme/style.css"]).toBeDefined();
+    expect(out["index.html"]).toBeDefined();
     // content.xml is OUR rewritten one
-    const xml = await out.file("content.xml")!.async("string");
+    const xml = strFromU8(out["content.xml"]!);
     expect(xml).toContain("hello via template");
     expect(xml).toContain('xmlns="http://www.intef.es/xsd/ode"');
 

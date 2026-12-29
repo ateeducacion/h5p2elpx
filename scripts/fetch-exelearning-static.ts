@@ -2,7 +2,7 @@
 import { mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import JSZip from "jszip";
+import { readZip } from "../packages/core/src/utils/zip.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -47,12 +47,12 @@ async function main() {
   const buf = new Uint8Array(await res.arrayBuffer());
   console.log(`Downloaded ${(buf.byteLength / 1024 / 1024).toFixed(1)} MiB`);
 
-  const zip = await JSZip.loadAsync(buf);
+  const zip = readZip(buf);
   await mkdir(OUT_DIR, { recursive: true });
 
   // Detect single top-level dir so we can strip it.
   const topLevels = new Set<string>();
-  for (const name of Object.keys(zip.files)) {
+  for (const name of zip.keys()) {
     const top = name.split("/")[0];
     if (top) topLevels.add(top);
   }
@@ -60,17 +60,14 @@ async function main() {
 
   let written = 0;
   await Promise.all(
-    Object.values(zip.files).map(async (entry) => {
-      if (entry.dir) return;
+    [...zip].map(async ([name, entry]) => {
+      if (name.endsWith("/")) return;
       const rel =
-        stripPrefix && entry.name.startsWith(stripPrefix)
-          ? entry.name.slice(stripPrefix.length)
-          : entry.name;
+        stripPrefix && name.startsWith(stripPrefix) ? name.slice(stripPrefix.length) : name;
       if (!rel) return;
       const dest = join(OUT_DIR, rel);
       await mkdir(dirname(dest), { recursive: true });
-      const content = await entry.async("uint8array");
-      await writeFile(dest, content);
+      await writeFile(dest, entry.bytes());
       written += 1;
     })
   );

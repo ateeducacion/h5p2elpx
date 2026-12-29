@@ -16,15 +16,10 @@ const BASE64 =
   "AAAAvA0hAAABS9bC/QAAAABJRU5ErkJggg==";
 
 function base64ToUint8Array(b64: string): Uint8Array {
-  // Browser path
-  if (typeof atob === "function") {
-    const bin = atob(b64);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-  }
-  // Node path
-  return new Uint8Array(Buffer.from(b64, "base64"));
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
 }
 
 export const DEFAULT_SCREENSHOT_PNG: Uint8Array = base64ToUint8Array(BASE64);

@@ -3,7 +3,7 @@
 import { describe, it, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import JSZip from "jszip";
+import { strFromU8, unzipSync } from "fflate";
 import { summarize } from "elpx-test-corpus";
 import { convert } from "../src/convert/convert.ts";
 
@@ -47,8 +47,8 @@ describe("content.xml as eXeLearning saves it (#67)", () => {
   });
 
   it("refers to resources in the long form", async () => {
-    const zip = await JSZip.loadAsync(await convertFixture("true-false-question.h5p"));
-    const xml = await zip.file("content.xml")!.async("string");
+    const zip = unzipSync(await convertFixture("true-false-question.h5p"));
+    const xml = strFromU8(zip["content.xml"]!);
     expect(xml).toContain("{{context_path}}/content/resources/file-582dbbc081261.jpg");
     expect(xml).not.toMatch(/\{\{context_path\}\}\/(?!content\/resources\/)/);
   });

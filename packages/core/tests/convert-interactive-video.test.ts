@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import JSZip from "jszip";
+import { strFromU8, unzipSync } from "fflate";
 import { convert } from "../src/convert/convert.ts";
 import { validateElpx } from "../src/exe/validate.ts";
 import { makeH5pZip } from "./_helpers.ts";
@@ -49,8 +49,8 @@ describe("convert H5P.InteractiveVideo", () => {
     const validation = await validateElpx(result.elpx);
     expect(validation.ok).toBe(true);
 
-    const zip = await JSZip.loadAsync(result.elpx);
-    const xml = await zip.file("content.xml")!.async("string");
+    const zip = unzipSync(result.elpx);
+    const xml = strFromU8(zip["content.xml"]!);
     expect(xml).toContain("<odeIdeviceTypeName>interactive-video</odeIdeviceTypeName>");
     expect(xml).toContain('id="exe-interactive-video-file"');
 

@@ -181,7 +181,7 @@ in eXeLearning. Rebuild the repo template with `make template` / see
 **Notes**
 
 - Accepts `Uint8Array` or `ArrayBuffer`; returns `.elpx` as `Uint8Array`.
-- Conversion is entirely in memory (JSZip). Large H5P packages peak at
+- Conversion is entirely in memory (fflate). Large H5P packages peak at
   roughly several times the uncompressed size.
 - Non-strict mode returns a populated `ConversionReport` for partial
   conversions; strict mode throws `H5pImportError` with code
@@ -270,7 +270,7 @@ Sample `.h5p` files for every implemented mapping live under
 
 ```
 .h5p ZIP
-  → packages/core/src/h5p/read-h5p.ts          (JSZip, browser-safe)
+  → packages/core/src/h5p/read-h5p.ts          (fflate, browser-safe)
   → packages/core/src/normalize/adapters/*     (registry — one file per H5P lib)
   → Normalized AST (packages/core/src/normalize/nodes.ts)
   → packages/core/src/convert/convert.ts       (layout planner: blocks|pages|preserve)

@@ -1,4 +1,5 @@
 import { describe, it, expect } from "bun:test";
+import { strToU8, zipSync } from "fflate";
 import { readH5p } from "../src/h5p/read-h5p.ts";
 import { makeH5pZip } from "./_helpers.ts";
 
@@ -29,10 +30,7 @@ describe("readH5p", () => {
   });
 
   it("throws on missing h5p.json", async () => {
-    const JSZip = (await import("jszip")).default;
-    const zip = new JSZip();
-    zip.file("content/content.json", "{}");
-    const bytes = new Uint8Array(await zip.generateAsync({ type: "uint8array" }));
+    const bytes = zipSync({ "content/content.json": strToU8("{}") });
     await expect(readH5p(bytes)).rejects.toThrow(/h5p.json/);
   });
 

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "bun:test";
-import JSZip from "jszip";
+import { unzipSync } from "fflate";
 import { convert } from "../src/convert/convert.ts";
 import { makeH5pZip } from "./_helpers.ts";
 
@@ -32,14 +32,14 @@ async function loadTemplateBytes(): Promise<Uint8Array> {
     const result = await convert([{ kind: "h5p-bytes", data: h5p, filename: "t.h5p" }], {
       templateBytes
     });
-    const zip = await JSZip.loadAsync(result.elpx);
+    const zip = unzipSync(result.elpx);
     const used = new Set<string>();
-    zip.forEach((path, file) => {
-      if (!file.dir) {
+    for (const path of Object.keys(zip)) {
+      if (!path.endsWith("/")) {
         const m = path.match(/^idevices\/([^/]+)\//);
         if (m?.[1]) used.add(m[1]);
       }
-    });
+    }
     expect(used.has("text")).toBe(true);
     expect(used.has("crossword")).toBe(false);
     expect(used.has("trueorfalse")).toBe(false);
@@ -61,14 +61,14 @@ async function loadTemplateBytes(): Promise<Uint8Array> {
     const result = await convert([{ kind: "h5p-bytes", data: h5p, filename: "mc.h5p" }], {
       templateBytes
     });
-    const zip = await JSZip.loadAsync(result.elpx);
+    const zip = unzipSync(result.elpx);
     const used = new Set<string>();
-    zip.forEach((path, file) => {
-      if (!file.dir) {
+    for (const path of Object.keys(zip)) {
+      if (!path.endsWith("/")) {
         const m = path.match(/^idevices\/([^/]+)\//);
         if (m?.[1]) used.add(m[1]);
       }
-    });
+    }
     expect(used.has("form")).toBe(true);
     expect(used.has("crossword")).toBe(false);
     expect(used.has("interactive-video")).toBe(false);

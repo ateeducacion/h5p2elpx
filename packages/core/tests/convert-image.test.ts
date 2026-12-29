@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import JSZip from "jszip";
+import { strFromU8, unzipSync } from "fflate";
 import { convert } from "../src/convert/convert.ts";
 import { makeH5pZip } from "./_helpers.ts";
 
@@ -14,20 +14,20 @@ describe("convert image H5P", () => {
     const result = await convert([{ kind: "h5p-bytes", data: bytes, filename: "img.h5p" }], {
       layout: "blocks"
     });
-    const zip = await JSZip.loadAsync(result.elpx);
+    const zip = unzipSync(result.elpx);
 
     // Asset is flat at the root of content/resources/, no H5P images/ subfolder.
-    expect(zip.file("content/resources/p.png")).not.toBeNull();
-    expect(zip.file("content/resources/images/p.png")).toBeNull();
+    expect(zip["content/resources/p.png"]).toBeDefined();
+    expect(zip["content/resources/images/p.png"]).toBeUndefined();
 
     // No legacy per-activity nesting either.
     let foundLegacy = false;
-    zip.forEach((path) => {
+    for (const path of Object.keys(zip)) {
       if (path.includes("h5p2elpx/")) foundLegacy = true;
-    });
+    }
     expect(foundLegacy).toBe(false);
 
-    const xml = await zip.file("content.xml")!.async("string");
+    const xml = strFromU8(zip["content.xml"]!);
     // htmlView MUST use the {{context_path}}/content/resources/<file> token form, not a
     // hard-coded relative path — eXe's importer converts the token to
     // asset://<uuid> on load.
