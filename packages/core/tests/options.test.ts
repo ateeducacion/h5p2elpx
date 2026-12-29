@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "bun:test";
-import JSZip from "jszip";
+import { strFromU8, unzipSync } from "fflate";
 import { convert } from "../src/convert/convert.ts";
 import { makeH5pZip } from "./_helpers.ts";
 
@@ -28,68 +28,68 @@ async function convertText(opts: Record<string, unknown> = {}) {
 (hasTemplate ? describe : describe.skip)("conversion option flags", () => {
   it("enableSearch=false omits search_index.js and its <script> tag", async () => {
     const result = await convertText({ enableSearch: false });
-    const zip = await JSZip.loadAsync(result.elpx);
-    expect(zip.file("search_index.js")).toBeNull();
-    const html = await zip.file("index.html")!.async("string");
+    const zip = unzipSync(result.elpx);
+    expect(zip["search_index.js"]).toBeUndefined();
+    const html = strFromU8(zip["index.html"]!);
     expect(html).not.toContain("search_index.js");
   });
 
   it("enableSearch=true (default) ships search_index.js and references it", async () => {
     const result = await convertText({ enableSearch: true });
-    const zip = await JSZip.loadAsync(result.elpx);
-    expect(zip.file("search_index.js")).not.toBeNull();
-    const html = await zip.file("index.html")!.async("string");
+    const zip = unzipSync(result.elpx);
+    expect(zip["search_index.js"]).toBeDefined();
+    const html = strFromU8(zip["index.html"]!);
     expect(html).toContain("search_index.js");
   });
 
   it("enableMathJax=true injects the MathJax CDN script tag", async () => {
     const result = await convertText({ enableMathJax: true });
-    const zip = await JSZip.loadAsync(result.elpx);
-    const html = await zip.file("index.html")!.async("string");
+    const zip = unzipSync(result.elpx);
+    const html = strFromU8(zip["index.html"]!);
     expect(html).toContain("mathjax@3");
     expect(html).toContain("tex-mml-chtml.js");
   });
 
   it("enableMathJax=false (default) does not include MathJax", async () => {
     const result = await convertText({});
-    const zip = await JSZip.loadAsync(result.elpx);
-    const html = await zip.file("index.html")!.async("string");
+    const zip = unzipSync(result.elpx);
+    const html = strFromU8(zip["index.html"]!);
     expect(html).not.toContain("mathjax");
   });
 
   it("theme=nova swaps theme/* and writes the same name into content.xml", async () => {
     const result = await convertText({ theme: "nova" });
-    const zip = await JSZip.loadAsync(result.elpx);
-    expect(zip.file("theme/style.css")).not.toBeNull();
+    const zip = unzipSync(result.elpx);
+    expect(zip["theme/style.css"]).toBeDefined();
     const stagingRemnants: string[] = [];
-    zip.forEach((path) => {
+    for (const path of Object.keys(zip)) {
       if (path.startsWith("themes/")) stagingRemnants.push(path);
-    });
+    }
     expect(stagingRemnants).toEqual([]);
-    const xml = await zip.file("content.xml")!.async("string");
+    const xml = strFromU8(zip["content.xml"]!);
     expect(xml).toMatch(/<key>theme<\/key>\s*<value>nova<\/value>/);
     expect(xml).toMatch(/<key>pp_theme<\/key>\s*<value>nova<\/value>/);
-    const themeConfig = await zip.file("theme/config.xml")!.async("string");
+    const themeConfig = strFromU8(zip["theme/config.xml"]!);
     expect(themeConfig).toContain("<name>nova</name>");
   });
 
   it("theme=flux carries through to content.xml + theme/config.xml", async () => {
     const result = await convertText({ theme: "flux" });
-    const zip = await JSZip.loadAsync(result.elpx);
-    const xml = await zip.file("content.xml")!.async("string");
+    const zip = unzipSync(result.elpx);
+    const xml = strFromU8(zip["content.xml"]!);
     expect(xml).toMatch(/<key>theme<\/key>\s*<value>flux<\/value>/);
     expect(xml).toMatch(/<key>pp_theme<\/key>\s*<value>flux<\/value>/);
-    const themeConfig = await zip.file("theme/config.xml")!.async("string");
+    const themeConfig = strFromU8(zip["theme/config.xml"]!);
     expect(themeConfig).toContain("<name>flux</name>");
   });
 
   it("theme=base (default) also drops the themes/ staging dir", async () => {
     const result = await convertText({ theme: "base" });
-    const zip = await JSZip.loadAsync(result.elpx);
+    const zip = unzipSync(result.elpx);
     const stagingRemnants: string[] = [];
-    zip.forEach((path) => {
+    for (const path of Object.keys(zip)) {
       if (path.startsWith("themes/")) stagingRemnants.push(path);
-    });
+    }
     expect(stagingRemnants).toEqual([]);
   });
 });

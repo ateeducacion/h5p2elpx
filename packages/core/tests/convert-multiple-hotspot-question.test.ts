@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import JSZip from "jszip";
+import { strFromU8, unzipSync } from "fflate";
 import { convert } from "../src/convert/convert.ts";
 import { makeH5pZip } from "./_helpers.ts";
 
@@ -32,8 +32,8 @@ describe("convert H5P.MultipleHotspotQuestion", () => {
     expect(result.report.summary.converted).toBe(1);
     expect(result.report.activities[0]!.mappedTo).toContain("map");
 
-    const zip = await JSZip.loadAsync(result.elpx);
-    const xml = await zip.file("content.xml")!.async("string");
+    const zip = unzipSync(result.elpx);
+    const xml = strFromU8(zip["content.xml"]!);
     expect(xml).toContain("<odeIdeviceTypeName>map</odeIdeviceTypeName>");
     expect(xml).toContain("mapa-DataGame");
 
@@ -102,13 +102,13 @@ describe("convert H5P.MultipleHotspotQuestion", () => {
     const result = await convert([
       { kind: "h5p-bytes", data: bytes, filename: "image-multiple-hotspot.h5p" }
     ]);
-    const zip = await JSZip.loadAsync(result.elpx);
-    const xml = await zip.file("content.xml")!.async("string");
+    const zip = unzipSync(result.elpx);
+    const xml = strFromU8(zip["content.xml"]!);
     const match = xml.match(/mapa-DataGame js-hidden">([^<]+)</);
     const game = JSON.parse(match![1]!);
 
     expect(result.report.activities[0]!.mappedTo).toContain("map");
-    expect(zip.file("content/resources/worksheet.png")).not.toBeNull();
+    expect(zip["content/resources/worksheet.png"]).toBeDefined();
     expect(game.url).toBe("{{context_path}}/content/resources/worksheet.png");
     expect(game.altImage).toBe("Find the o sounds");
     expect(game.instructions).toBe("Click every drawing containing the o sound");

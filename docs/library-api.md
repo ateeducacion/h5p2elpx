@@ -207,8 +207,8 @@ eXe-oriented defaults and mandatory template bytes.
 
 ## Memory and security
 
-- Entire conversion is in-memory via JSZip (`loadAsync` / `generateAsync` with
-  `type: "uint8array"`). Peak memory scales with package size.
+- Entire conversion is in-memory via fflate, and synchronous while it zips or
+  unzips. Peak memory scales with package size.
 - Core never writes user-controlled paths to disk.
 - Hosts should treat untrusted `.h5p` uploads carefully (size limits, timeouts).
 - Filenames from the host are used in reports and as archive entry names under

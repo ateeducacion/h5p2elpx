@@ -3,6 +3,7 @@ import { buildContentXml, CONTENT_DTD } from "./content-xml.ts";
 import { loadTemplate } from "./template.ts";
 import { DEFAULT_SCREENSHOT_PNG } from "./assets/default-screenshot.ts";
 import { buildExportHtmlFiles } from "./html-export.ts";
+import { addFile, writeZip, type Zip } from "../utils/zip.ts";
 
 /** Iterate every iDevice typeName that appears in the project. */
 function collectUsedIdeviceTypes(project: ElpxProject): Set<string> {
@@ -22,15 +23,13 @@ function collectUsedIdeviceTypes(project: ElpxProject): Set<string> {
  * uncompressed on a typical .elpx and matches what eXeLearning does
  * itself on export.
  */
-function pruneIdevices(zip: Awaited<ReturnType<typeof loadTemplate>>, keep: Set<string>) {
-  const toRemove: string[] = [];
+function pruneIdevices(zip: Zip, keep: Set<string>) {
   // Match both files (`idevices/X/...`) and the bare dir entry (`idevices/X/`)
   // so we don't leave ghost folder records in the ZIP listing.
-  zip.forEach((path) => {
+  for (const path of zip.keys()) {
     const m = path.match(/^idevices\/([^/]+)(?:\/|$)/);
-    if (m && !keep.has(m[1]!)) toRemove.push(path);
-  });
-  for (const p of toRemove) zip.remove(p);
+    if (m && !keep.has(m[1]!)) zip.delete(path);
+  }
 }
 
 /**
@@ -39,36 +38,23 @@ function pruneIdevices(zip: Awaited<ReturnType<typeof loadTemplate>>, keep: Set<
  * Falls back to a no-op when the template doesn't stage the requested
  * theme (i.e. the template was built single-theme).
  */
-async function applyTheme(
-  zip: Awaited<ReturnType<typeof loadTemplate>>,
-  themeName: string
-): Promise<boolean> {
+function applyTheme(zip: Zip, themeName: string): boolean {
   const stagingPrefix = `themes/${themeName}/`;
-  const stagedPaths: string[] = [];
-  zip.forEach((path, file) => {
-    if (!file.dir && path.startsWith(stagingPrefix)) stagedPaths.push(path);
-  });
+  const filesUnder = (prefix: string) =>
+    [...zip.keys()].filter((path) => !path.endsWith("/") && path.startsWith(prefix));
+  const stagedPaths = filesUnder(stagingPrefix);
   if (stagedPaths.length === 0) return false;
 
   // Wipe the current theme/ dir and copy the chosen one over.
-  const currentThemePaths: string[] = [];
-  zip.forEach((path, file) => {
-    if (!file.dir && path.startsWith("theme/")) currentThemePaths.push(path);
-  });
-  for (const p of currentThemePaths) zip.remove(p);
+  for (const p of filesUnder("theme/")) zip.delete(p);
 
   for (const src of stagedPaths) {
     const rel = src.slice(stagingPrefix.length);
-    const data = await zip.file(src)!.async("uint8array");
-    zip.file(`theme/${rel}`, data);
+    addFile(zip, `theme/${rel}`, zip.get(src)!.bytes());
   }
   // Drop the entire themes/ staging dir — no need to ship the
   // unselected themes.
-  const stagingToRemove: string[] = [];
-  zip.forEach((path, file) => {
-    if (!file.dir && path.startsWith("themes/")) stagingToRemove.push(path);
-  });
-  for (const p of stagingToRemove) zip.remove(p);
+  for (const p of filesUnder("themes/")) zip.delete(p);
   return true;
 }
 
@@ -99,20 +85,20 @@ export async function writeElpx(
   project: ElpxProject,
   options: WriteElpxOptions = {}
 ): Promise<Uint8Array> {
-  const zip = await loadTemplate(options.templateBytes);
+  const zip = loadTemplate(options.templateBytes);
 
   // Always overwrite content.xml + content.dtd with our generated ones —
   // the template's nav structures don't apply to the converted project.
   const xml = buildContentXml(project, { theme: options.theme });
-  zip.file("content.xml", xml);
-  zip.file("content.dtd", CONTENT_DTD);
+  addFile(zip, "content.xml", xml);
+  addFile(zip, "content.dtd", CONTENT_DTD);
 
   clearGeneratedHtml(zip);
   for (const file of buildExportHtmlFiles(project, {
     enableSearch: options.enableSearch,
     enableMathJax: options.enableMathJax
   })) {
-    zip.file(file.path, file.contents);
+    addFile(zip, file.path, file.contents);
   }
 
   // Ship only the iDevice runtimes that actually appear in the project.
@@ -120,51 +106,39 @@ export async function writeElpx(
 
   // Apply chosen theme (if the template stages multiple). Always drop
   // the themes/ staging dir so it doesn't ship unselected themes.
-  if (options.theme) await applyTheme(zip, options.theme);
-  await dropThemesStagingIfPresent(zip);
+  if (options.theme) applyTheme(zip, options.theme);
+  dropThemesStagingIfPresent(zip);
 
   // Always ensure a root-level screenshot.png exists. eXeLearning v4
   // requires the first 8 bytes to be the PNG magic signature.
-  if (!zip.file("screenshot.png")) {
-    zip.file("screenshot.png", options.screenshotBytes ?? DEFAULT_SCREENSHOT_PNG);
+  if (!zip.has("screenshot.png")) {
+    addFile(zip, "screenshot.png", options.screenshotBytes ?? DEFAULT_SCREENSHOT_PNG);
   } else if (options.screenshotBytes) {
-    zip.file("screenshot.png", options.screenshotBytes);
+    addFile(zip, "screenshot.png", options.screenshotBytes);
   }
 
   for (const res of project.resources) {
-    zip.file(res.path, res.data);
+    addFile(zip, res.path, res.data);
   }
 
   if (options.originalH5pPackages) {
     for (const { name, data } of options.originalH5pPackages) {
-      zip.file(`content/resources/original/${name}`, data);
+      addFile(zip, `content/resources/original/${name}`, data);
     }
   }
 
-  return await zip.generateAsync({
-    type: "uint8array",
-    compression: "DEFLATE",
-    compressionOptions: { level: 6 }
-  });
+  return writeZip(zip);
 }
 
-function clearGeneratedHtml(zip: Awaited<ReturnType<typeof loadTemplate>>) {
-  zip.remove("index.html");
-  zip.remove("search_index.js");
-  zip.remove("libs/elpx-manifest.js");
-  zip.forEach((path, file) => {
-    if (!file.dir && /^html\/[^/]+\.html$/i.test(path)) {
-      zip.remove(path);
-    }
-  });
+function clearGeneratedHtml(zip: Zip) {
+  zip.delete("index.html");
+  zip.delete("search_index.js");
+  zip.delete("libs/elpx-manifest.js");
+  for (const path of zip.keys()) {
+    if (/^html\/[^/]+\.html$/i.test(path)) zip.delete(path);
+  }
 }
 
-async function dropThemesStagingIfPresent(
-  zip: Awaited<ReturnType<typeof loadTemplate>>
-): Promise<void> {
-  const stagingPaths: string[] = [];
-  zip.forEach((path) => {
-    if (path.startsWith("themes/")) stagingPaths.push(path);
-  });
-  for (const p of stagingPaths) zip.remove(p);
+function dropThemesStagingIfPresent(zip: Zip): void {
+  for (const path of zip.keys()) if (path.startsWith("themes/")) zip.delete(path);
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import JSZip from "jszip";
+import { unzipSync } from "fflate";
 import { convert } from "../src/convert/convert.ts";
 import { makeH5pZip } from "./_helpers.ts";
 
@@ -34,10 +34,10 @@ describe("convert H5P.CoursePresentation", () => {
     expect(slideTitles).toContain("Slide 1");
     expect(slideTitles).toContain("Slide 2");
 
-    const zip = await JSZip.loadAsync(result.elpx);
-    expect(zip.file("index.html")).not.toBeNull();
-    expect(zip.file("html/slide-1.html")).not.toBeNull();
-    expect(zip.file("html/slide-2.html")).not.toBeNull();
+    const zip = unzipSync(result.elpx);
+    expect(zip["index.html"]).toBeDefined();
+    expect(zip["html/slide-1.html"]).toBeDefined();
+    expect(zip["html/slide-2.html"]).toBeDefined();
   });
 
   it("preserves H5P slide positioning as a single positioned-overlay iDevice per slide", async () => {

@@ -18,7 +18,7 @@ import { writeFile, mkdir, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import JSZip from "jszip";
+import { addFile, readZip, writeZip, type Zip } from "../packages/core/src/utils/zip.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -82,16 +82,12 @@ async function download(url: string): Promise<Uint8Array> {
   return bytes;
 }
 
-async function copyInto(dest: JSZip, source: JSZip, prefix: string, sourcePrefix = "") {
-  const entries: Array<{ path: string; file: JSZip.JSZipObject }> = [];
-  source.forEach((path, file) => {
-    if (!file.dir) entries.push({ path, file });
-  });
-  for (const { path, file } of entries) {
+function copyInto(dest: Zip, source: Zip, prefix: string, sourcePrefix = "") {
+  for (const [path, file] of source) {
+    if (path.endsWith("/")) continue;
     if (sourcePrefix && !path.startsWith(sourcePrefix)) continue;
     const rel = sourcePrefix ? path.slice(sourcePrefix.length) : path;
-    const data = new Uint8Array(await file.async("arraybuffer"));
-    dest.file(prefix + rel, data);
+    addFile(dest, prefix + rel, file.bytes());
   }
 }
 
@@ -160,32 +156,31 @@ async function main() {
   const assetUrl = DEFAULT_TAG === "latest" ? await findStaticAsset(tag) : buildStaticAssetUrl(tag);
   console.log(`Downloading ${assetUrl} (cached)`);
   const staticZipBytes = await download(assetUrl);
-  const staticZip = await JSZip.loadAsync(staticZipBytes);
+  const staticZip = readZip(staticZipBytes);
 
   // Helper to pull a nested bundle out of the static zip and load it.
-  async function loadBundle(name: string): Promise<JSZip> {
-    const f = staticZip.file(`static/bundles/${name}`);
+  function loadBundle(name: string): Zip {
+    const f = staticZip.get(`static/bundles/${name}`);
     if (!f) throw new Error(`Missing bundle: ${name}`);
-    const buf = await f.async("arraybuffer");
-    return JSZip.loadAsync(new Uint8Array(buf));
+    return readZip(f.bytes());
   }
 
-  const idevices = await loadBundle("idevices.zip");
-  const libs = await loadBundle("libs.zip");
-  const common = await loadBundle("common.zip");
-  const contentCss = await loadBundle("content-css.zip");
+  const idevices = loadBundle("idevices.zip");
+  const libs = loadBundle("libs.zip");
+  const common = loadBundle("common.zip");
+  const contentCss = loadBundle("content-css.zip");
 
   // Discover and bundle every theme zip available in the upstream
   // release, so the writer can pick one at conversion time.
   const themeNames: string[] = [];
-  staticZip.forEach((path) => {
+  for (const path of staticZip.keys()) {
     const m = path.match(/^static\/bundles\/themes\/([^/]+)\.zip$/);
     if (m?.[1]) themeNames.push(m[1]);
-  });
+  }
   console.log(`Bundling themes: ${themeNames.join(", ")}`);
-  const themes: Record<string, JSZip> = {};
+  const themes: Record<string, Zip> = {};
   for (const name of themeNames) {
-    themes[name] = await loadBundle(`themes/${name}.zip`);
+    themes[name] = loadBundle(`themes/${name}.zip`);
   }
   // Default theme files at theme/ (so the template renders out of the
   // box without a writer pass). Writer will overwrite with the chosen
@@ -193,22 +188,23 @@ async function main() {
   const defaultTheme = themes[DEFAULT_THEME] ?? themes[themeNames[0] ?? "base"];
   if (!defaultTheme) throw new Error("No themes found in upstream bundle");
 
-  const template = new JSZip();
-  await copyInto(template, idevices, "idevices/");
-  await copyInto(template, libs, "libs/");
-  await copyInto(template, common, "html/");
+  const template: Zip = new Map();
+  copyInto(template, idevices, "idevices/");
+  copyInto(template, libs, "libs/");
+  copyInto(template, common, "html/");
   // content-css.zip already contains `content/css/...`
-  await copyInto(template, contentCss, "");
-  await copyInto(template, defaultTheme, "theme/");
+  copyInto(template, contentCss, "");
+  copyInto(template, defaultTheme, "theme/");
   // Stage every theme under themes/<name>/ for runtime selection.
   for (const [name, zip] of Object.entries(themes)) {
-    await copyInto(template, zip, `themes/${name}/`);
+    copyInto(template, zip, `themes/${name}/`);
   }
 
-  template.file("index.html", PLACEHOLDER_INDEX);
-  template.file("content.xml", EMPTY_CONTENT_XML);
-  template.file("content.dtd", CONTENT_DTD);
-  template.file(
+  addFile(template, "index.html", PLACEHOLDER_INDEX);
+  addFile(template, "content.xml", EMPTY_CONTENT_XML);
+  addFile(template, "content.dtd", CONTENT_DTD);
+  addFile(
+    template,
     "h5p2elpx-template.json",
     JSON.stringify(
       {
@@ -226,11 +222,7 @@ async function main() {
 
   await rm(OUT_PATH, { force: true });
   await mkdir(dirname(OUT_PATH), { recursive: true });
-  const bytes = await template.generateAsync({
-    type: "uint8array",
-    compression: "DEFLATE",
-    compressionOptions: { level: 6 }
-  });
+  const bytes = writeZip(template);
   await writeFile(OUT_PATH, bytes);
   console.log(`Wrote ${OUT_PATH} (${(bytes.byteLength / 1024).toFixed(1)} KiB)`);
 }

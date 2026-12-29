@@ -1,7 +1,7 @@
-import JSZip from "jszip";
 import type { AdcAsset, AdcComponent, AdcFlavor, AdcPackage } from "./types.ts";
 import { basename } from "../utils/path.ts";
 import { guessMime } from "../utils/mime.ts";
+import type { Zip } from "../utils/zip.ts";
 import { decompressNtxCaf, extractNtxCafBase64 } from "./decompress-ntxcaf.ts";
 import { decodeEntities } from "./entities.ts";
 
@@ -17,7 +17,7 @@ export type ReadAdcJsonOptions = {
  * otherwise falls back to deobfuscating `var ntxCafCompressed` from
  * `index.html` (zlib + base64; not encryption).
  */
-export async function readAdcJson(zip: JSZip, options: ReadAdcJsonOptions): Promise<AdcPackage> {
+export async function readAdcJson(zip: Zip, options: ReadAdcJsonOptions): Promise<AdcPackage> {
   const projectRaw = await readProjectJson(zip);
   const langKey = pickLanguage(projectRaw);
   const lang = projectRaw[langKey] as Record<string, unknown>;
@@ -31,7 +31,7 @@ export async function readAdcJson(zip: JSZip, options: ReadAdcJsonOptions): Prom
     components.set(id, normalizeComponent(id, comp));
   }
   const rootId = findRootModule(components);
-  const assets = await collectAssets(zip);
+  const assets = collectAssets(zip);
 
   return {
     flavor: options.flavor,
@@ -44,16 +44,16 @@ export async function readAdcJson(zip: JSZip, options: ReadAdcJsonOptions): Prom
   };
 }
 
-async function readProjectJson(zip: JSZip): Promise<Record<string, unknown>> {
-  const projFile = zip.file("project.json");
+async function readProjectJson(zip: Zip): Promise<Record<string, unknown>> {
+  const projFile = zip.get("project.json");
   if (projFile) {
-    return JSON.parse(await projFile.async("string")) as Record<string, unknown>;
+    return JSON.parse(projFile.text()) as Record<string, unknown>;
   }
-  const indexHtmlFile = zip.file("index.html");
+  const indexHtmlFile = zip.get("index.html");
   if (!indexHtmlFile) {
     throw new Error("ADC JSON bundle: missing project.json and index.html");
   }
-  const html = await indexHtmlFile.async("string");
+  const html = indexHtmlFile.text();
   const b64 = extractNtxCafBase64(html);
   if (!b64) {
     throw new Error("ADC JSON bundle: no project.json and no ntxCafCompressed blob");
@@ -121,15 +121,11 @@ function findRootModule(components: Map<string, AdcComponent>): string {
   throw new Error("ADC JSON bundle: no `module` component found");
 }
 
-async function collectAssets(zip: JSZip): Promise<AdcAsset[]> {
+function collectAssets(zip: Zip): AdcAsset[] {
   const out: AdcAsset[] = [];
-  const entries: Array<{ path: string; file: JSZip.JSZipObject }> = [];
-  zip.forEach((path, file) => {
-    if (!file.dir && path.startsWith("resources/")) entries.push({ path, file });
-  });
-  for (const { path, file } of entries) {
-    const data = new Uint8Array(await file.async("arraybuffer"));
-    out.push({ path, filename: basename(path), data, mimeType: guessMime(path) });
+  for (const [path, file] of zip) {
+    if (path.endsWith("/") || !path.startsWith("resources/")) continue;
+    out.push({ path, filename: basename(path), data: file.bytes(), mimeType: guessMime(path) });
   }
   return out;
 }

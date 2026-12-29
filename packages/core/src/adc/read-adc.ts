@@ -1,8 +1,8 @@
-import JSZip from "jszip";
 import type { AdcPackage } from "./types.ts";
 import { sniffLoadedZip } from "./sniff.ts";
 import { readAdcJson } from "./read-adc-json.ts";
 import { readAdcNative } from "./read-adc-native.ts";
+import { readZip, type Zip } from "../utils/zip.ts";
 
 export type ReadAdcOptions = {
   sourceFilename?: string;
@@ -19,9 +19,9 @@ export async function readAdc(
   options: ReadAdcOptions = {}
 ): Promise<AdcPackage | null> {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-  let zip: JSZip;
+  let zip: Zip;
   try {
-    zip = await JSZip.loadAsync(bytes);
+    zip = readZip(bytes);
   } catch {
     return null;
   }

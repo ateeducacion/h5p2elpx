@@ -1,8 +1,8 @@
-import JSZip from "jszip";
 import { XMLParser } from "fast-xml-parser";
 import type { AdcAsset, AdcComponent, AdcPackage } from "./types.ts";
 import { basename } from "../utils/path.ts";
 import { guessMime } from "../utils/mime.ts";
+import type { Zip } from "../utils/zip.ts";
 import { decodeEntities } from "./entities.ts";
 import { sanitizeProjectTitle } from "./read-adc-json.ts";
 
@@ -29,10 +29,10 @@ export type ReadAdcNativeOptions = {
  *     and altia exports identically.
  */
 export async function readAdcNative(
-  zip: JSZip,
+  zip: Zip,
   options: ReadAdcNativeOptions = {}
 ): Promise<AdcPackage> {
-  const courseInfoFile = zip.file("courseInfo.xml");
+  const courseInfoFile = zip.get("courseInfo.xml");
   if (!courseInfoFile) throw new Error("ADC native bundle: missing courseInfo.xml");
   const parser = new XMLParser({
     ignoreAttributes: false,
@@ -43,7 +43,7 @@ export async function readAdcNative(
     htmlEntities: true,
     isArray: () => false
   });
-  const courseInfoXml = await courseInfoFile.async("string");
+  const courseInfoXml = courseInfoFile.text();
   const courseInfo = parser.parse(courseInfoXml) as { course?: Record<string, unknown> };
   const course = courseInfo.course ?? {};
   const title = sanitizeProjectTitle(
@@ -53,14 +53,14 @@ export async function readAdcNative(
   const guionId = pickString(course.guion);
   const revisionId = pickString(course.revision_id);
 
-  const dataFolder = await pickActiveRevision(zip, revisionId);
+  const dataFolder = pickActiveRevision(zip, revisionId);
   if (!dataFolder) throw new Error("ADC native bundle: no matching data/<N>/ revision");
 
-  const guionPath = await findGuionXml(zip, dataFolder, language ?? "es", guionId);
+  const guionPath = findGuionXml(zip, dataFolder, language ?? "es", guionId);
   if (!guionPath) {
     throw new Error(`ADC native bundle: no guion XML under ${dataFolder}`);
   }
-  const guionXml = await zip.file(guionPath)!.async("string");
+  const guionXml = zip.get(guionPath)!.text();
   const parsed = parser.parse(guionXml) as Record<string, unknown>;
 
   const components = new Map<string, AdcComponent>();
@@ -75,7 +75,7 @@ export async function readAdcNative(
     language,
     components,
     rootId,
-    assets: await collectAssets(zip),
+    assets: collectAssets(zip),
     sourceFilename: options.sourceFilename
   };
 }
@@ -83,19 +83,19 @@ export async function readAdcNative(
 /** Iterate `data/<N>/rev.xml` and return the folder whose `<version><id>`
  *  matches `courseInfo.revision_id`. Falls back to the numerically highest
  *  folder when no revision id is declared. */
-async function pickActiveRevision(zip: JSZip, revisionId?: string): Promise<string | null> {
+function pickActiveRevision(zip: Zip, revisionId?: string): string | null {
   const folders = new Set<string>();
-  zip.forEach((path, file) => {
-    if (file.dir) return;
+  for (const path of zip.keys()) {
+    if (path.endsWith("/")) continue;
     const m = path.match(/^(data\/\d+)\//);
     if (m) folders.add(m[1]!);
-  });
+  }
   if (folders.size === 0) return null;
   if (revisionId) {
     for (const folder of folders) {
-      const revFile = zip.file(`${folder}/rev.xml`);
+      const revFile = zip.get(`${folder}/rev.xml`);
       if (!revFile) continue;
-      const rev = await revFile.async("string");
+      const rev = revFile.text();
       const m = rev.match(/<id>([^<]+)<\/id>/);
       if (m && m[1] === revisionId) return folder;
     }
@@ -108,22 +108,14 @@ async function pickActiveRevision(zip: JSZip, revisionId?: string): Promise<stri
 /** Locate `<dataFolder>/lang/<lang>/<guionId>.xml` (falling back to the first
  *  XML under `lang/<lang>/` if the named guion isn't there, then to any
  *  language). */
-async function findGuionXml(
-  zip: JSZip,
-  dataFolder: string,
-  lang: string,
-  guionId?: string
-): Promise<string | null> {
+function findGuionXml(zip: Zip, dataFolder: string, lang: string, guionId?: string): string | null {
   if (guionId) {
     const direct = `${dataFolder}/lang/${lang}/${guionId}.xml`;
-    if (zip.file(direct)) return direct;
+    if (zip.has(direct)) return direct;
   }
-  const candidates: string[] = [];
-  zip.forEach((path, file) => {
-    if (!file.dir && path.startsWith(`${dataFolder}/lang/`) && path.endsWith(".xml")) {
-      candidates.push(path);
-    }
-  });
+  const candidates = [...zip.keys()].filter(
+    (path) => path.startsWith(`${dataFolder}/lang/`) && path.endsWith(".xml")
+  );
   if (candidates.length === 0) return null;
   // Prefer the requested language.
   const preferred = candidates.filter((p) => p.includes(`/lang/${lang}/`));
@@ -249,15 +241,11 @@ function pickString(v: unknown): string | undefined {
   return undefined;
 }
 
-async function collectAssets(zip: JSZip): Promise<AdcAsset[]> {
+function collectAssets(zip: Zip): AdcAsset[] {
   const out: AdcAsset[] = [];
-  const entries: Array<{ path: string; file: JSZip.JSZipObject }> = [];
-  zip.forEach((path, file) => {
-    if (!file.dir && path.startsWith("resources/")) entries.push({ path, file });
-  });
-  for (const { path, file } of entries) {
-    const data = new Uint8Array(await file.async("arraybuffer"));
-    out.push({ path, filename: basename(path), data, mimeType: guessMime(path) });
+  for (const [path, file] of zip) {
+    if (path.endsWith("/") || !path.startsWith("resources/")) continue;
+    out.push({ path, filename: basename(path), data: file.bytes(), mimeType: guessMime(path) });
   }
   return out;
 }

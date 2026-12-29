@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   buildCompatibilityPreview,
   type CompatibilityEntry,
   convert,
   type ConversionReport,
+  type ConvertResult,
   readAdc,
   readH5p
 } from "@ateeducacion/h5p2elpx-core";
@@ -29,6 +30,21 @@ type Conv = {
   outputName: string;
 };
 
+function convertInWorker(...args: Parameters<typeof convert>) {
+  const worker = new Worker(new URL("./convert.worker.ts", import.meta.url), { type: "module" });
+  return new Promise<Pick<ConvertResult, "elpx" | "report">>((resolve, reject) => {
+    worker.onmessage = ({ data }) =>
+      "error" in data ? reject(new Error(data.error)) : resolve(data);
+    worker.onerror = (e) => reject(new Error(e.message || "The conversion could not start"));
+    // The files are read again for each conversion, so their bytes move to the worker. The template
+    // is copied: it serves for the next conversion too.
+    const moved = args[0].flatMap((input) =>
+      "data" in input ? [input.data.buffer as ArrayBuffer] : []
+    );
+    worker.postMessage(args, moved);
+  }).finally(() => worker.terminate());
+}
+
 export function App() {
   const { t } = useI18n();
   const [files, setFiles] = useState<File[]>([]);
@@ -47,6 +63,8 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [templateBytes, setTemplateBytes] = useState<Uint8Array | undefined>(undefined);
+  // Counts the changes of the file list: a conversion that ends after one is out of date.
+  const filesVersion = useRef(0);
 
   useEffect(() => {
     fetch(`${import.meta.env.BASE_URL}template.elpx`)
@@ -57,6 +75,7 @@ export function App() {
 
   async function onFilesDropped(dropped: File[]) {
     const merged = [...files, ...dropped];
+    filesVersion.current++;
     setFiles(merged);
     setConv(null);
     setError(null);
@@ -87,6 +106,7 @@ export function App() {
 
   function onRemoveFile(idx: number) {
     const next = files.filter((_, i) => i !== idx);
+    filesVersion.current++;
     setFiles(next);
     setPreview(preview.filter((_, i) => i !== idx));
     setConv(null);
@@ -96,6 +116,7 @@ export function App() {
     if (files.length === 0) return;
     setBusy(true);
     setError(null);
+    const version = filesVersion.current;
     try {
       const inputs = await Promise.all(
         files.map(async (f) => ({
@@ -104,7 +125,7 @@ export function App() {
           filename: f.name
         }))
       );
-      const result = await convert(inputs, {
+      const result = await convertInWorker(inputs, {
         layout: options.layout,
         unsupported: options.unsupported,
         includeOriginalH5p: options.includeOriginalH5p,
@@ -116,10 +137,11 @@ export function App() {
         enableSearch: options.enableSearch,
         enableMathJax: options.enableMathJax
       });
+      if (version !== filesVersion.current) return;
       const out = `${(files[0]?.name ?? "output").replace(/\.h5p$/i, "")}.elpx`;
       setConv({ elpx: result.elpx, report: result.report, outputName: out });
     } catch (err) {
-      setError((err as Error).message);
+      if (version === filesVersion.current) setError((err as Error).message);
     } finally {
       setBusy(false);
     }

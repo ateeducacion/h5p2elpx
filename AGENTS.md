@@ -85,7 +85,7 @@ A `.h5p` is a ZIP with:
 
 ```
 .h5p ZIP
-  → packages/core/src/h5p/read-h5p.ts          (JSZip; browser-safe)
+  → packages/core/src/h5p/read-h5p.ts          (fflate; browser-safe)
   → packages/core/src/normalize/adapters/*     (one per H5P library; registry)
   → Normalized AST (packages/core/src/normalize/nodes.ts)
   → packages/core/src/convert/convert.ts       (layout planner + dispatch)

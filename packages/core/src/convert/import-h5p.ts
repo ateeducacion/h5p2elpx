@@ -225,7 +225,7 @@ function mapConversionError(err: unknown, filename: string): H5pImportError {
     );
   }
 
-  // JSZip / corrupt archive messages
+  // Corrupt archive messages (utils/zip.ts)
   if (
     /corrupted zip|end of central directory|can't find end of central directory|invalid zip|not a zip/i.test(
       lower
@@ -264,5 +264,5 @@ function isLikelyTemplateError(err: unknown): boolean {
 
 /** Strip noisy implementation detail while keeping a usable phrase. */
 function sanitizeMessage(message: string): string {
-  return message.replace(/\s+/g, " ").replace(/JSZip/gi, "ZIP").trim().slice(0, 280);
+  return message.replace(/\s+/g, " ").trim().slice(0, 280);
 }

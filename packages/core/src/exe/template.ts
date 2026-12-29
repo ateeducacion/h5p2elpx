@@ -1,13 +1,13 @@
-import JSZip from "jszip";
+import { readZip, type Zip } from "../utils/zip.ts";
 
 /**
  * Load a minimal `.elpx` template provided by the user (or fall back to an
- * empty template when none is supplied). Returns a JSZip instance the writer
- * can mutate freely.
+ * empty template when none is supplied). Returns the entries, which the
+ * writer can change freely.
  */
-export async function loadTemplate(templateBytes?: Uint8Array): Promise<JSZip> {
+export function loadTemplate(templateBytes?: Uint8Array): Zip {
   if (templateBytes && templateBytes.byteLength > 0) {
-    return await JSZip.loadAsync(templateBytes);
+    return readZip(templateBytes);
   }
-  return new JSZip();
+  return new Map();
 }

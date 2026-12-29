@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import JSZip from "jszip";
+import { strFromU8, unzipSync } from "fflate";
 import { convert } from "../src/convert/convert.ts";
 import { validateElpx } from "../src/exe/validate.ts";
 import { makeH5pZip } from "./_helpers.ts";
@@ -19,9 +19,9 @@ describe("convert text H5P", () => {
     expect(validation.ok).toBe(true);
     expect(validation.stats.iDevices).toBeGreaterThan(0);
 
-    const zip = await JSZip.loadAsync(result.elpx);
-    const xml = await zip.file("content.xml")!.async("string");
-    const indexHtml = await zip.file("index.html")!.async("string");
+    const zip = unzipSync(result.elpx);
+    const xml = strFromU8(zip["content.xml"]!);
+    const indexHtml = strFromU8(zip["index.html"]!);
     expect(xml).toContain('xmlns="http://www.intef.es/xsd/ode"');
     expect(xml).toContain("<odeNavStructures>");
     expect(xml).toContain("<odeIdeviceTypeName>text</odeIdeviceTypeName>");
@@ -29,6 +29,6 @@ describe("convert text H5P", () => {
     expect(xml).toContain("Hola");
     expect(indexHtml).toContain("Hola");
     expect(indexHtml).toContain('class="idevice_node text"');
-    expect(zip.file("search_index.js")).not.toBeNull();
+    expect(zip["search_index.js"]).toBeDefined();
   });
 });

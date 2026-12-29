@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "bun:test";
-import JSZip from "jszip";
+import { strToU8, unzipSync, zipSync } from "fflate";
 import { H5P_IMPORT_DEFAULTS, H5pImportError, importH5pAsElpx } from "../src/convert/import-h5p.ts";
 import { DEFAULT_OPTIONS } from "../src/convert/conversion-options.ts";
 import { makeH5pZip } from "./_helpers.ts";
@@ -105,9 +105,7 @@ describe("importH5pAsElpx invalid input", () => {
   });
 
   it("maps a ZIP missing h5p.json to INVALID_H5P", async () => {
-    const zip = new JSZip();
-    zip.file("readme.txt", "nope");
-    const bytes = new Uint8Array(await zip.generateAsync({ type: "uint8array" }));
+    const bytes = zipSync({ "readme.txt": strToU8("nope") });
     const template = hasTemplate ? await loadTemplate() : bytes;
     await expect(
       importH5pAsElpx(bytes, { filename: "no-h5p.json.h5p", templateElpx: template })
@@ -118,18 +116,14 @@ describe("importH5pAsElpx invalid input", () => {
   });
 
   it("maps a ZIP missing content.json to INVALID_H5P", async () => {
-    const zip = new JSZip();
-    zip.file(
-      "h5p.json",
-      JSON.stringify({
-        title: "x",
-        mainLibrary: "H5P.Text",
-        preloadedDependencies: [{ machineName: "H5P.Text", majorVersion: 1, minorVersion: 0 }],
-        language: "en",
-        embedTypes: ["div"]
-      })
-    );
-    const bytes = new Uint8Array(await zip.generateAsync({ type: "uint8array" }));
+    const h5pJson = JSON.stringify({
+      title: "x",
+      mainLibrary: "H5P.Text",
+      preloadedDependencies: [{ machineName: "H5P.Text", majorVersion: 1, minorVersion: 0 }],
+      language: "en",
+      embedTypes: ["div"]
+    });
+    const bytes = zipSync({ "h5p.json": strToU8(h5pJson) });
     const template = hasTemplate ? await loadTemplate() : bytes;
     await expect(
       importH5pAsElpx(bytes, { filename: "no-content.h5p", templateElpx: template })
@@ -156,12 +150,12 @@ describe("importH5pAsElpx invalid input", () => {
     expect(result.report.summary.totalActivities).toBe(1);
     expect(result.report.summary.converted).toBe(1);
 
-    const zip = await JSZip.loadAsync(result.elpx);
-    expect(zip.file("content.xml")).not.toBeNull();
+    const zip = unzipSync(result.elpx);
+    expect(zip["content.xml"]).toBeDefined();
     // Default includeOriginalH5p: true embeds the source package
-    expect(zip.file("content/resources/original/hello.h5p")).not.toBeNull();
+    expect(zip["content/resources/original/hello.h5p"]).toBeDefined();
     // Default enableSearch: false omits search index
-    expect(zip.file("search_index.js")).toBeNull();
+    expect(zip["search_index.js"]).toBeUndefined();
   });
 
   it("accepts ArrayBuffer input and ArrayBuffer template", async () => {
@@ -195,11 +189,11 @@ describe("importH5pAsElpx invalid input", () => {
       templateElpx: await loadTemplate(),
       includeOriginalH5p: false
     });
-    const zip = await JSZip.loadAsync(result.elpx);
+    const zip = unzipSync(result.elpx);
     const originals: string[] = [];
-    zip.forEach((path) => {
+    for (const path of Object.keys(zip)) {
       if (path.startsWith("content/resources/original/")) originals.push(path);
-    });
+    }
     expect(originals).toEqual([]);
   });
 
@@ -209,8 +203,8 @@ describe("importH5pAsElpx invalid input", () => {
       templateElpx: await loadTemplate(),
       enableSearch: true
     });
-    const zip = await JSZip.loadAsync(result.elpx);
-    expect(zip.file("search_index.js")).not.toBeNull();
+    const zip = unzipSync(result.elpx);
+    expect(zip["search_index.js"]).toBeDefined();
   });
 
   it("keeps unsupported content in non-strict mode and returns a report", async () => {
