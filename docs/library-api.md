@@ -17,16 +17,31 @@ Production `exports` never point at TypeScript source.
 
 `packages/core` is the only workspace that is published: its build adds the CLI
 of `packages/cli`. `.github/workflows/release.yml` publishes it on npm when a
-GitHub Release is published, with the release tag as its version (or by hand:
-`gh workflow run release.yml -f version=0.1.0`). It runs only if the repository
-variable `NPM_PUBLISH` is `true`, and uses npm trusted publishing, so there is no
+GitHub Release is published, with the release tag as its version. It runs only if
+the repository variable `NPM_PUBLISH` is `true`, and uses npm
+[trusted publishing](https://docs.npmjs.com/trusted-publishers/), so there is no
 token to store. That needs, once:
 
 1. A first version published by hand by a maintainer, as npm only accepts a
    trusted publisher for a package that exists.
-2. In the settings of the package on npmjs.com, a GitHub Actions trusted publisher
-   for `ateeducacion/h5p2elpx` and `release.yml`, allowed to run `npm publish`.
-3. `NPM_PUBLISH` set to `true` in the variables of the repository.
+2. `NPM_PUBLISH` set to `true` in the variables of the repository.
+3. In the settings of the package on npmjs.com, a GitHub Actions trusted publisher
+   for `ateeducacion/h5p2elpx` and `release.yml`. Under "Allowed actions", choose
+   `npm publish` too: a new configuration allows `npm stage publish`, and a direct
+   `npm publish` only if it is chosen there.
+4. A release within 2 days of creating that configuration, as it must complete its
+   first successful publish in that time or it expires.
+
+An existing configuration cannot be changed: to correct it, or once it has
+expired, delete it and create it again.
+
+Trusted publishing needs npm 11.5.1 and Node 22.14.0, or newer; the workflow uses
+npm 11 and Node 24. Its `--provenance` is no longer needed with trusted publishing,
+and harmless.
+
+The workflow can also be run by hand
+(`gh workflow run release.yml -f version=0.1.0`), but that is untested with the
+trusted publisher.
 
 ## Public surface
 
