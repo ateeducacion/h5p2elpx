@@ -72,4 +72,11 @@ describe("writeZip", () => {
     ]);
     expect(out["index.html"]).toEqual(strToU8("new"));
   });
+
+  it("keeps a file named __proto__ as a file", () => {
+    const zip: Zip = new Map();
+    addFile(zip, "__proto__", "x");
+    addFile(zip, "a.txt", "a");
+    expect([...readZip(writeZip(zip)).keys()]).toEqual(["__proto__", "a.txt"]);
+  });
 });
