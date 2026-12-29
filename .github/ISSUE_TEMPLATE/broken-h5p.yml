@@ -44,7 +44,7 @@ body:
     attributes:
       label: CLI command
       description: Fill this in if you used the CLI.
-      placeholder: bunx --bun @ateeducacion/h5p2elpx convert activity.h5p -o activity.elpx
+      placeholder: npx h5p2elpx convert activity.h5p -o activity.elpx
   - type: input
     id: environment
     attributes:

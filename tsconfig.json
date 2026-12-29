@@ -20,8 +20,8 @@
     "jsx": "react-jsx",
     "types": ["bun"],
     "paths": {
-      "@ateeducacion/h5p2elpx-core": ["./packages/core/src/index.ts"],
-      "@ateeducacion/h5p2elpx-core/*": ["./packages/core/src/*"]
+      "h5p2elpx": ["./packages/core/src/index.ts"],
+      "h5p2elpx/*": ["./packages/core/src/*"]
     }
   },
   "include": ["packages/*/src/**/*", "packages/*/tests/**/*"]

@@ -1,6 +1,6 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 import { Command } from "commander";
-import pkg from "../package.json";
+import pkg from "../../core/package.json";
 import { runInspect } from "./commands/inspect.ts";
 import { runConvert } from "./commands/convert.ts";
 import { runValidate } from "./commands/validate.ts";

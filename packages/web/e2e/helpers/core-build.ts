@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { importH5pAsElpx } from "@ateeducacion/h5p2elpx-core";
+import { importH5pAsElpx } from "h5p2elpx";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 export const REPO_ROOT = resolve(HERE, "../../../..");

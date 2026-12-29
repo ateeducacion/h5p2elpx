@@ -1,5 +1,6 @@
 {
   "name": "@ateeducacion/h5p2elpx-web",
+  "private": true,
   "version": "0.0.0",
   "type": "module",
   "license": "AGPL-3.0-or-later",
@@ -9,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@ateeducacion/h5p2elpx-core": "0.1.0",
+    "h5p2elpx": "workspace:*",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

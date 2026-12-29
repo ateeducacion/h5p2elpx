@@ -1,44 +1,32 @@
-# Library API — `@ateeducacion/h5p2elpx-core`
+# Library API — `h5p2elpx`
 
 Browser-safe conversion library for embedding H5P import into eXeLearning
 (or any host that can supply bytes and consume a ZIP).
 
 ## Install
 
-Published to **GitHub Packages** as `@ateeducacion/h5p2elpx-core`:
-
 ```bash
-echo "@ateeducacion:registry=https://npm.pkg.github.com" >> .npmrc
-echo "//npm.pkg.github.com/:_authToken=YOUR_GITHUB_TOKEN" >> .npmrc
-bun add @ateeducacion/h5p2elpx-core
-# or: npm install @ateeducacion/h5p2elpx-core
+npm install h5p2elpx
 ```
 
-The token needs at least `read:packages` (and SSO authorization if the org
-requires it). For CI installs from a private package, use
-`GITHUB_TOKEN` / a PAT with `read:packages`.
-
-The package exports compiled ESM under `dist/` with TypeScript declarations.
+The package exports compiled ESM under `dist/` with TypeScript declarations, and
+has the `h5p2elpx` command (see the README).
 Production `exports` never point at TypeScript source.
 
 ### Publishing (maintainers)
 
-Releases are published by `.github/workflows/publish-packages.yml` when a
-GitHub Release is published (or via workflow_dispatch with a version).
+`packages/core` is the only workspace that is published: its build adds the CLI
+of `packages/cli`. `.github/workflows/release.yml` publishes it on npm when a
+GitHub Release is published, with the release tag as its version (or by hand:
+`gh workflow run release.yml -f version=0.1.0`). It runs only if the repository
+variable `NPM_PUBLISH` is `true`, and uses npm trusted publishing, so there is no
+token to store. That needs, once:
 
-That workflow:
-
-1. Sets versions on root / core / cli / web
-2. Builds `packages/core` to `dist/`
-3. Verifies exports point at compiled files
-4. Publishes `@ateeducacion/h5p2elpx-core` then `@ateeducacion/h5p2elpx` to
-   `https://npm.pkg.github.com` with `packages: write`
-
-```bash
-# Manual publish trigger (example)
-gh workflow run publish-packages.yml -f version=0.1.0
-# or create a GitHub Release tagged v0.1.0
-```
+1. A first version published by hand by a maintainer, as npm only accepts a
+   trusted publisher for a package that exists.
+2. In the settings of the package on npmjs.com, a GitHub Actions trusted publisher
+   for `ateeducacion/h5p2elpx` and `release.yml`, allowed to run `npm publish`.
+3. `NPM_PUBLISH` set to `true` in the variables of the repository.
 
 ## Public surface
 
@@ -52,7 +40,7 @@ import {
   type H5pImportOptions,
   type H5pImportResult,
   type H5pImportErrorCode
-} from "@ateeducacion/h5p2elpx-core";
+} from "h5p2elpx";
 
 function importH5pAsElpx(
   data: Uint8Array | ArrayBuffer,
@@ -231,4 +219,4 @@ bun run --cwd packages/core build
 ```
 
 Emits `packages/core/dist/**/*.js` + `.d.ts` with rewritten import extensions
-for Node/bundler resolution outside this monorepo.
+for Node/bundler resolution outside this monorepo, and the CLI as `dist/cli.js`.

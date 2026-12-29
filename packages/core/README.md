@@ -1,10 +1,28 @@
-# `@ateeducacion/h5p2elpx-core`
+# h5p2elpx
 
-Browser-safe library that converts H5P (and ADC) content into eXeLearning
-`.elpx` packages entirely in memory.
+Convert H5P (`.h5p`) and ADC (`.zip`) content into editable eXeLearning `.elpx`
+projects, from the command line or in the browser.
+
+## Command line
+
+Needs Node 22 or newer.
+
+```bash
+npx h5p2elpx convert activity.h5p -o activity.elpx
+npx h5p2elpx inspect activity.h5p
+npx h5p2elpx validate activity.elpx
+```
+
+The result opens in eXeLearning. For the web page it carries to have its styles and
+scripts too, add the eXeLearning runtime with `--template template.elpx`
+([download it](https://github.com/ateeducacion/h5p2elpx/raw/main/fixtures/elpx/template.elpx), 10 MB).
+
+## Library
+
+Browser-safe, and entirely in memory:
 
 ```ts
-import { importH5pAsElpx } from "@ateeducacion/h5p2elpx-core";
+import { importH5pAsElpx } from "h5p2elpx";
 
 const { elpx, report } = await importH5pAsElpx(await file.arrayBuffer(), {
   filename: file.name,
@@ -12,13 +30,6 @@ const { elpx, report } = await importH5pAsElpx(await file.arrayBuffer(), {
 });
 ```
 
-See the monorepo docs:
-
-- [Library API](../../docs/library-api.md)
-- [Root README](../../README.md)
-
-## Build
-
-```bash
-bun run build   # tsc → dist/ + declaration import rewrite
-```
+See the [library API](https://github.com/ateeducacion/h5p2elpx/blob/main/docs/library-api.md)
+and the [repository](https://github.com/ateeducacion/h5p2elpx#readme), with the list of
+supported H5P types.

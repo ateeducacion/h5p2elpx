@@ -98,8 +98,9 @@ A `.h5p` is a ZIP with:
   → .elpx + JSON ConversionReport
 ```
 
-Published package entry points are compiled ESM under `packages/core/dist/`
-(`make core-build`). See `docs/library-api.md` for the stable browser API.
+The npm package `h5p2elpx` is `packages/core`: its build (`make core-build`) writes
+compiled ESM to `packages/core/dist/` and bundles `packages/cli` there as
+`cli.js`. See `docs/library-api.md` for the stable browser API and for publishing.
 
 Two registries are the only places that know about specific libraries:
 

@@ -28,7 +28,7 @@ fix: check-bun
 typecheck: check-bun
 	bun run typecheck
 
-# Build the browser-consumable core package (ESM + declarations)
+# Build the npm package (library: ESM + declarations; CLI)
 core-build: check-bun
 	bun run --cwd packages/core build
 
@@ -83,7 +83,7 @@ help:
 	@echo "  make lint        Run bun lint + bun fmt --check (read-only)"
 	@echo "  make fix         Auto-fix lint + formatting"
 	@echo "  make typecheck   Run bun check"
-	@echo "  make core-build  Build packages/core to dist/ (ESM + .d.ts)"
+	@echo "  make core-build  Build the npm package in packages/core/dist"
 	@echo "  make test        Run bun test once"
 	@echo "  make test-watch  Run bun test in watch mode"
 	@echo "  make fetch-editor   Download pinned eXeLearning static editor for e2e"

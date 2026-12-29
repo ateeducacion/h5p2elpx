@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      "@ateeducacion/h5p2elpx-core": resolve(__dirname, "../core/src/index.ts")
+      h5p2elpx: resolve(__dirname, "../core/src/index.ts")
     }
   }
 });

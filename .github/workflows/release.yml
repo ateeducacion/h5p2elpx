@@ -1,0 +1,66 @@
+name: Release
+
+# On every published GitHub release the h5p2elpx package (CLI + library) goes to npm, when the
+# repository variable NPM_PUBLISH is "true" (see "Publishing" in docs/library-api.md). The version is
+# the release tag: the ones committed are placeholders. The web app is deployed by pages.yml.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish, without the leading v
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  npm:
+    name: npm package
+    if: vars.NPM_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC) and provenance, no token stored
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run typecheck
+      - run: bun run test
+
+      - name: Set the package version from the release
+        env:
+          RELEASE: ${{ github.event.release.tag_name || github.event.inputs.version }}
+        run: |
+          VERSION="${RELEASE#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid version: $VERSION" >&2
+            exit 1
+          fi
+          (cd packages/core && npm pkg set "version=$VERSION")
+          echo "export const TOOL_VERSION = \"$VERSION\";" > packages/core/src/version.ts
+          # npm refuses a prerelease without a dist-tag of its own.
+          if [[ "$VERSION" == *-* ]]; then echo "DIST_TAG=next"; else echo "DIST_TAG=latest"; fi >> "$GITHUB_ENV"
+
+      - run: bun run --cwd packages/core build
+      # Trusted publishing (OIDC) needs npm 11.5.1 or newer.
+      - run: npm install -g npm@11
+      - run: npm publish --provenance --access public --ignore-scripts --tag "$DIST_TAG"
+        working-directory: packages/core
