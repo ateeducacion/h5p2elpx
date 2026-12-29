@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { strToU8, unzipSync, zipSync } from "fflate";
-import { addFile, readZip, writeZip, type Zip } from "../src/utils/zip.ts";
+import { addFile, listZip, readZip, writeZip, type Zip } from "../src/utils/zip.ts";
 
 // Made with a script, as fflate does not write them: a ZIP64 archive of a.txt ("abc" 99 times) and b/c.txt,
 // and one with a name in code page 437 plus the Info-ZIP Unicode Path field that carries it in UTF-8.
@@ -71,6 +71,21 @@ describe("writeZip", () => {
       "content/resources/empty.txt"
     ]);
     expect(out["index.html"]).toEqual(strToU8("new"));
+  });
+
+  it("keeps the date and the DOS attributes of the entries that it read, and dates the new ones now", () => {
+    const mtime = new Date(2020, 0, 2, 3, 4, 6);
+    const zip = readZip(zipSync({ "old.txt": [strToU8("old"), { mtime, attrs: 0x01 }] }));
+    addFile(zip, "new.txt", "new");
+    const [old, added] = listZip(writeZip(zip));
+    expect([old!.mtime, old!.attrs]).toEqual([mtime, 0x01]);
+    expect(Math.abs(added!.mtime!.getTime() - Date.now())).toBeLessThan(5000);
+  });
+
+  it("writes an entry that had no date", () => {
+    const dateless = zipSync({ "a.txt": strToU8("a") });
+    dateless.fill(0, directory(dateless) + 12, directory(dateless) + 16);
+    expect([...readZip(writeZip(readZip(dateless))).keys()]).toEqual(["a.txt"]);
   });
 
   it("keeps a file named __proto__ as a file", () => {
