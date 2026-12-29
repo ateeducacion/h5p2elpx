@@ -20,7 +20,7 @@ const hasTemplate = existsSync(TEMPLATE_PATH);
 const REPO_ROOT = resolve(CORE_ROOT, "../..");
 
 async function ensureBuilt(): Promise<void> {
-  if (!existsSync(join(DIST, "index.js")) || !existsSync(join(DIST, "index.d.ts"))) {
+  if (!["index.js", "index.d.ts", "cli.js"].every((name) => existsSync(join(DIST, name)))) {
     await execFileAsync("bun", ["run", "build"], { cwd: CORE_ROOT });
   }
 }
@@ -88,7 +88,10 @@ describe("core package artifacts", () => {
 
   it("emitted runtime JS has no node: imports and no .ts import paths", async () => {
     await ensureBuilt();
-    const files = (await walkFiles(DIST)).filter((f) => f.endsWith(".js"));
+    // cli.js is the only file for Node.
+    const files = (await walkFiles(DIST)).filter(
+      (f) => f.endsWith(".js") && f !== join(DIST, "cli.js")
+    );
     expect(files.length).toBeGreaterThan(10);
     for (const file of files) {
       const src = await readFile(file, "utf8");
@@ -112,7 +115,7 @@ describe("core package artifacts", () => {
             type: "module",
             private: true,
             dependencies: {
-              "@ateeducacion/h5p2elpx-core": `file:${tarball}`
+              h5p2elpx: `file:${tarball}`
             }
           },
           null,
@@ -137,7 +140,7 @@ describe("core package artifacts", () => {
 
       const consumerScript = `
 import { readFileSync } from "node:fs";
-import { importH5pAsElpx, convertToElpxProject, H5pImportError } from "@ateeducacion/h5p2elpx-core";
+import { importH5pAsElpx, convertToElpxProject, H5pImportError } from "h5p2elpx";
 
 const h5p = new Uint8Array(readFileSync(${JSON.stringify(h5pPath)}));
 ${
@@ -184,7 +187,7 @@ console.log(JSON.stringify({ ok: true, pages: stage.project.pages.length }));
             type: "module",
             private: true,
             dependencies: {
-              "@ateeducacion/h5p2elpx-core": `file:${tarball}`
+              h5p2elpx: `file:${tarball}`
             },
             devDependencies: {
               vite: "^6.0.0"
@@ -200,7 +203,7 @@ console.log(JSON.stringify({ ok: true, pages: stage.project.pages.length }));
       );
       await writeFile(
         join(tmp, "main.js"),
-        `import { importH5pAsElpx, H5P_IMPORT_DEFAULTS } from "@ateeducacion/h5p2elpx-core";
+        `import { importH5pAsElpx, H5P_IMPORT_DEFAULTS } from "h5p2elpx";
 window.__h5p2elpx = { importH5pAsElpx, H5P_IMPORT_DEFAULTS };
 `
       );

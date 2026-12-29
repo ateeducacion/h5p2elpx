@@ -7,7 +7,7 @@ import {
   type ConvertResult,
   readAdc,
   readH5p
-} from "@ateeducacion/h5p2elpx-core";
+} from "h5p2elpx";
 import { Box } from "./components/Box.tsx";
 import { CompatibilityReport } from "./components/CompatibilityReport.tsx";
 import { ConversionOptionsForm, type UiOptions } from "./components/ConversionOptions.tsx";

@@ -2,12 +2,7 @@ import { readFile, writeFile, readdir, stat } from "node:fs/promises";
 import { basename, join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
-import {
-  convert,
-  summarizeReport,
-  type ConvertInput,
-  type ConversionOptions
-} from "@ateeducacion/h5p2elpx-core";
+import { convert, summarizeReport, type ConvertInput, type ConversionOptions } from "h5p2elpx";
 
 type CliOpts = {
   output: string;

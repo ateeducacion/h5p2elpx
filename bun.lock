@@ -12,20 +12,21 @@
       },
     },
     "packages/cli": {
-      "name": "@ateeducacion/h5p2elpx",
+      "name": "@ateeducacion/h5p2elpx-cli",
       "version": "0.0.0",
-      "bin": {
-        "h5p2elpx": "src/index.ts",
-      },
       "dependencies": {
-        "@ateeducacion/h5p2elpx-core": "0.1.0",
         "commander": "^15.0.0",
+        "h5p2elpx": "workspace:*",
       },
     },
     "packages/core": {
-      "name": "@ateeducacion/h5p2elpx-core",
+      "name": "h5p2elpx",
       "version": "0.1.0",
+      "bin": {
+        "h5p2elpx": "dist/cli.js",
+      },
       "dependencies": {
+        "commander": "^15.0.0",
         "fast-xml-parser": "^5.0.0",
         "fast-xml-validator": "^1.4.4",
         "fflate": "^0.8.4",
@@ -36,7 +37,7 @@
       "name": "@ateeducacion/h5p2elpx-web",
       "version": "0.0.0",
       "dependencies": {
-        "@ateeducacion/h5p2elpx-core": "0.1.0",
+        "h5p2elpx": "workspace:*",
         "react": "^18.3.1",
         "react-dom": "^18.3.1",
       },
@@ -49,9 +50,7 @@
     },
   },
   "packages": {
-    "@ateeducacion/h5p2elpx": ["@ateeducacion/h5p2elpx@workspace:packages/cli"],
-
-    "@ateeducacion/h5p2elpx-core": ["@ateeducacion/h5p2elpx-core@workspace:packages/core"],
+    "@ateeducacion/h5p2elpx-cli": ["@ateeducacion/h5p2elpx-cli@workspace:packages/cli"],
 
     "@ateeducacion/h5p2elpx-web": ["@ateeducacion/h5p2elpx-web@workspace:packages/web"],
 
@@ -186,6 +185,8 @@
     "fflate": ["fflate@0.8.4", "", {}, "sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ=="],
 
     "fsevents": ["fsevents@2.3.3", "", { "os": "darwin" }, "sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw=="],
+
+    "h5p2elpx": ["h5p2elpx@workspace:packages/core"],
 
     "is-unsafe": ["is-unsafe@2.0.3", "", {}, "sha512-ZBllczCCO267vgdFb6Tq3pv+LhHaCiGMdr+ZsuL+OopruAg7S+3ZDs1vD0RPC0uSrkjzbraxaGjtX1YBxjPeFQ=="],
 

@@ -12,3 +12,5 @@ test-results/
 packages/web/e2e/server-root/exe/
 .antigravitycli/
 .claude
+# Copied from the root by the build, for the npm package
+packages/core/LICENSE

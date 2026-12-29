@@ -22,22 +22,21 @@ Supported inputs:
 
 ## Installation
 
-Install [Bun](https://bun.sh). The CLI is published to GitHub Packages as
-`@ateeducacion/h5p2elpx`.
+The CLI and the library are one npm package, `h5p2elpx`. It needs Node 22.12 or
+newer:
 
 ```bash
-echo "@ateeducacion:registry=https://npm.pkg.github.com" >> .npmrc
-bunx --bun @ateeducacion/h5p2elpx convert activity.h5p -o activity.elpx
+npx h5p2elpx convert activity.h5p -o activity.elpx   # without installing it
+npm install h5p2elpx                                 # in a project
 ```
 
-If GitHub Packages asks for authentication, add a GitHub token that can read
-packages:
+The package does not include the eXeLearning runtime (themes, iDevices and
+libraries, about 10 MB). Without it the `.elpx` opens in eXeLearning, but the web
+page it carries has no styles or scripts; `--template` adds them (see
+[CLI](#cli)).
 
-```bash
-echo "//npm.pkg.github.com/:_authToken=YOUR_GITHUB_TOKEN" >> .npmrc
-```
-
-For local development, clone this repository and install its dependencies:
+For local development, install [Bun](https://bun.sh), clone this repository and
+install its dependencies:
 
 ```bash
 git clone https://github.com/ateeducacion/h5p2elpx.git
@@ -69,23 +68,28 @@ Run the published CLI:
 
 ```bash
 # Inspect an .h5p package (detects main library, lists dependencies)
-bunx --bun @ateeducacion/h5p2elpx inspect activity.h5p
+npx h5p2elpx inspect activity.h5p
 
 # Convert one .h5p file into an .elpx project
-bunx --bun @ateeducacion/h5p2elpx convert activity.h5p \
+npx h5p2elpx convert activity.h5p \
   -o activity.elpx \
   --layout preserve \
   --include-original-h5p \
   --report report.json
 
 # Convert a folder of .h5p files
-bunx --bun @ateeducacion/h5p2elpx convert ./h5p-folder -o bundle.elpx
+npx h5p2elpx convert ./h5p-folder -o bundle.elpx
+
+# Include the eXeLearning runtime, taken from an .elpx that has it
+curl -LO https://github.com/ateeducacion/h5p2elpx/raw/main/fixtures/elpx/template.elpx
+npx h5p2elpx convert activity.h5p -o activity.elpx --template template.elpx
 
 # Validate an .elpx
-bunx --bun @ateeducacion/h5p2elpx validate activity.elpx
+npx h5p2elpx validate activity.elpx
 ```
 
-From a cloned checkout, use `bun run cli -- <command>` instead.
+From a cloned checkout, use `bun run cli -- <command>` instead; it finds the
+template of the repository by itself.
 
 Options for `convert`:
 
@@ -97,7 +101,7 @@ Options for `convert`:
 | `--title <s>`            | string                              | "Imported H5P content"                 |
 | `--lang <code>`          | string                              | unset                                  |
 | `--report <file>`        | path                                | none                                   |
-| `--template <file>`      | path to a real eXe `.elpx` template | none                                   |
+| `--template <file>`      | path to a real eXe `.elpx` template | the one in the checkout, if any        |
 | `--strict`               | flag                                | off (fails if anything is unsupported) |
 
 ## Web app
@@ -114,18 +118,16 @@ Deployed automatically to GitHub Pages on every push to `main` via
 
 ## Library API (browser / eXeLearning)
 
-Use `@ateeducacion/h5p2elpx-core` when embedding conversion inside another
-app (for example eXeLearning **File → Import**). The package is isomorphic:
-no Node APIs, no filesystem paths, no CLI subprocesses.
+Import `h5p2elpx` when embedding conversion inside another app (for example
+eXeLearning **File → Import**). The library is isomorphic: no Node APIs, no
+filesystem paths, no CLI subprocesses.
 
 ```bash
-echo "@ateeducacion:registry=https://npm.pkg.github.com" >> .npmrc
-# auth token with read:packages if the registry requires it
-bun add @ateeducacion/h5p2elpx-core
+npm install h5p2elpx
 ```
 
 ```ts
-import { importH5pAsElpx, H5pImportError, type H5pImportResult } from "@ateeducacion/h5p2elpx-core";
+import { importH5pAsElpx, H5pImportError, type H5pImportResult } from "h5p2elpx";
 
 // Host supplies a template matching its eXeLearning runtime version.
 const templateElpx = new Uint8Array(
@@ -196,7 +198,7 @@ Full reference: [`docs/library-api.md`](docs/library-api.md).
 Build the published artifacts locally:
 
 ```bash
-make core-build   # → packages/core/dist (ESM + .d.ts)
+make core-build   # → packages/core/dist (ESM + .d.ts + CLI)
 ```
 
 ## Report a broken H5P file

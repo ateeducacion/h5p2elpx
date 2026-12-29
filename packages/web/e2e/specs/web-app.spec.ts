@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { validateElpx } from "@ateeducacion/h5p2elpx-core";
+import { validateElpx } from "h5p2elpx";
 import { H5P_FIXTURES } from "../helpers/core-build";
 
 // Our own page, as built (playwright.config.ts serves it): these tests need no eXeLearning.
