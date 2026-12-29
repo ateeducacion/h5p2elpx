@@ -82,10 +82,12 @@ describe("writeZip", () => {
     expect(Math.abs(added!.mtime!.getTime() - Date.now())).toBeLessThan(5000);
   });
 
-  it("writes an entry that had no date", () => {
+  it("writes an entry that had no date, with the time of writing", () => {
     const dateless = zipSync({ "a.txt": strToU8("a") });
     dateless.fill(0, directory(dateless) + 12, directory(dateless) + 16);
-    expect([...readZip(writeZip(readZip(dateless))).keys()]).toEqual(["a.txt"]);
+    const written = listZip(writeZip(readZip(dateless)));
+    expect(written.map((entry) => entry.path)).toEqual(["a.txt"]);
+    expect(Math.abs(written[0]!.mtime!.getTime() - Date.now())).toBeLessThan(5000);
   });
 
   it("keeps a file named __proto__ as a file", () => {
