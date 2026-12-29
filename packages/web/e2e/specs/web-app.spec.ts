@@ -31,6 +31,31 @@ test("web app: converts a file and downloads a sound .elpx", async ({ page }) =>
   expect(await validateElpx(elpx)).toMatchObject({ ok: true, stats: { pages: 1, iDevices: 1 } });
 });
 
+test("web app: drops the result of a conversion when the files change meanwhile", async ({
+  page
+}) => {
+  // The worker's script is held until a second file is in the list, so its result comes late.
+  let held = () => {};
+  let release = () => {};
+  const holding = new Promise<void>((done) => (held = done));
+  const added = new Promise<void>((done) => (release = done));
+  await page.route("**/convert.worker-*.js", async (route) => {
+    held();
+    await added;
+    await route.continue();
+  });
+  const input = page.locator('input[type="file"]');
+  await input.setInputFiles(resolve(H5P_FIXTURES, "accordion.h5p"));
+  await page.getByRole("button", { name: "Convert to .elpx" }).click();
+  await holding;
+  await input.setInputFiles(resolve(H5P_FIXTURES, "accordion.h5p"));
+  await expect(page.locator(".file-item")).toHaveCount(2);
+  release();
+  // The button is back when the conversion has ended.
+  await expect(page.getByRole("button", { name: "Convert to .elpx" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /^Download/ })).toHaveCount(0);
+});
+
 test("web app: says why a file cannot be converted", async ({ page }) => {
   const buffer = Buffer.from("not a zip");
   await convertInPage(page, { name: "a.h5p", mimeType: "application/zip", buffer });
