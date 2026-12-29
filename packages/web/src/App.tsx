@@ -36,8 +36,12 @@ function convertInWorker(...args: Parameters<typeof convert>) {
     worker.onmessage = ({ data }) =>
       "error" in data ? reject(new Error(data.error)) : resolve(data);
     worker.onerror = (e) => reject(new Error(e.message || "The conversion could not start"));
-    // Copied, not transferred: the template serves for the next conversion too.
-    worker.postMessage(args);
+    // The files are read again for each conversion, so their bytes move to the worker. The template
+    // is copied: it serves for the next conversion too.
+    const moved = args[0].flatMap((input) =>
+      "data" in input ? [input.data.buffer as ArrayBuffer] : []
+    );
+    worker.postMessage(args, moved);
   }).finally(() => worker.terminate());
 }
 

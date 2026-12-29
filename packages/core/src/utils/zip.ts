@@ -1,7 +1,7 @@
 import { inflateSync, strToU8, zipSync, type Zippable } from "fflate";
 
-/** A file of a ZIP, inflated when it is read. */
-export type ZipEntry = { bytes(): Uint8Array; text(): string };
+/** A file of a ZIP, inflated when it is read. One read from an archive has its date and DOS attributes. */
+export type ZipEntry = { bytes(): Uint8Array; text(): string; mtime?: Date; attrs?: number };
 /** Entries by path, in the archive's order. A path that ends in "/" is a folder. */
 export type Zip = Map<string, ZipEntry>;
 /** An entry as the archive lists it. `path` has "." and ".." resolved; `storedName` is as written. */
@@ -115,8 +115,19 @@ export function listZip(data: Uint8Array): StoredEntry[] {
       if (out?.length !== full) throw new Error("Uncompressed data size mismatch");
       return out;
     };
+    const [time, date] = [u16(p + 12), u16(p + 14)];
     entries.push({
       ...entryOf(bytes),
+      // Local time, in steps of two seconds.
+      mtime: new Date(
+        (date >> 9) + 1980,
+        ((date >> 5) & 15) - 1,
+        date & 31,
+        time >> 11,
+        (time >> 5) & 63,
+        (time & 31) * 2
+      ),
+      attrs: u32(p + 38) & 0x3f,
       path: folder ? `${path}/` : path,
       storedName: utf8.decode(data.subarray(p + 46, extra)),
       crc: u32(p + 16)
@@ -154,7 +165,16 @@ export function writeZip(zip: Zip): Uint8Array {
   const files: Zippable = Object.create(null);
   for (const [path, entry] of zip) {
     const data = entry.bytes();
-    files[path] = [data, { level: data.length > 0 ? 6 : 0, attrs: path.endsWith("/") ? 0x10 : 0 }];
+    // fflate writes the years 1980 to 2099: an entry with another, or with none, gets the time of writing.
+    const year = entry.mtime?.getFullYear() ?? 0;
+    files[path] = [
+      data,
+      {
+        level: data.length > 0 ? 6 : 0,
+        attrs: (entry.attrs ?? 0) | (path.endsWith("/") ? 0x10 : 0),
+        ...(year >= 1980 && year <= 2099 ? { mtime: entry.mtime } : {})
+      }
+    ];
   }
   return zipSync(files);
 }
