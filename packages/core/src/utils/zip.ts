@@ -51,7 +51,8 @@ export function listZip(data: Uint8Array): StoredEntry[] {
   const findLast = (signature: number, from: number): number => {
     let at = from;
     while (at >= 0 && u32(at) !== signature) at--;
-    if (at < 0) throw new Error("Corrupted zip: can't find end of central directory");
+    if (at < 0)
+      throw new Error("Corrupted zip: can't find end of central directory. Is this a ZIP file?");
     return at;
   };
 
