@@ -4,6 +4,7 @@ import {
   type CompatibilityEntry,
   convert,
   type ConversionReport,
+  type ConvertResult,
   readAdc,
   readH5p
 } from "@ateeducacion/h5p2elpx-core";
@@ -28,6 +29,17 @@ type Conv = {
   report: ConversionReport;
   outputName: string;
 };
+
+function convertInWorker(...args: Parameters<typeof convert>) {
+  const worker = new Worker(new URL("./convert.worker.ts", import.meta.url), { type: "module" });
+  return new Promise<Pick<ConvertResult, "elpx" | "report">>((resolve, reject) => {
+    worker.onmessage = ({ data }) =>
+      "error" in data ? reject(new Error(data.error)) : resolve(data);
+    worker.onerror = (e) => reject(new Error(e.message || "The conversion could not start"));
+    // Copied, not transferred: the template serves for the next conversion too.
+    worker.postMessage(args);
+  }).finally(() => worker.terminate());
+}
 
 export function App() {
   const { t } = useI18n();
@@ -104,7 +116,7 @@ export function App() {
           filename: f.name
         }))
       );
-      const result = await convert(inputs, {
+      const result = await convertInWorker(inputs, {
         layout: options.layout,
         unsupported: options.unsupported,
         includeOriginalH5p: options.includeOriginalH5p,
