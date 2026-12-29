@@ -16,9 +16,12 @@ on:
 permissions:
   contents: read
 
+# One release at a time, and each one in its turn: without the queue, a third release would take the
+# place of the second one while the first is still running.
 concurrency:
   group: release
   cancel-in-progress: false
+  queue: max
 
 jobs:
   npm:
