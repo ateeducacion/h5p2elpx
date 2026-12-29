@@ -150,7 +150,8 @@ export function addFile(zip: Zip, path: string, data: Uint8Array | string): void
 }
 
 export function writeZip(zip: Zip): Uint8Array {
-  const files: Zippable = {};
+  // No prototype: a file may be named "__proto__".
+  const files: Zippable = Object.create(null);
   for (const [path, entry] of zip) {
     const data = entry.bytes();
     files[path] = [data, { level: data.length > 0 ? 6 : 0, attrs: path.endsWith("/") ? 0x10 : 0 }];
